@@ -1,4 +1,4 @@
-defmodule Blog.Repo.Migrations.CreateDiscussions do
+defmodule Blog.Repo.Migrations.CreateComments do
   use Ecto.Migration
 
   def change do

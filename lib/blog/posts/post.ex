@@ -3,21 +3,24 @@ defmodule Blog.Posts.Post do
   import Ecto.Changeset
 
   alias __MODULE__
+  alias Blog.Discussions.Comment
 
   @type t :: %__MODULE__{
           id: integer() | nil,
+          slug: String.t() | nil,
           title: String.t() | nil,
           body: String.t() | nil,
-          slug: String.t() | nil,
+          comments: list(Comment.t()) | Ecto.Association.NotLoaded.t(),
           published_at: DateTime.t() | nil,
           inserted_at: NaiveDateTime.t() | nil,
           updated_at: NaiveDateTime.t() | nil
         }
 
   schema "posts" do
+    field :slug, :string
     field :title, :string
     field :body, :string
-    field :slug, :string
+    has_many :comments, Comment
     field :published_at, :utc_datetime
 
     timestamps()
