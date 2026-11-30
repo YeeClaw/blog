@@ -23,7 +23,7 @@ defmodule BlogWeb.PostLive.Editor do
               {path_line(@live_action, @post)}
             </p>
             <h1 class="m-0 font-mono text-2xl leading-tight font-bold text-head">
-              {if @live_action == :new, do: "new post", else: "edit post"}
+              {heading(@live_action, @post)}
             </h1>
           </div>
           <div class="flex flex-wrap items-center gap-5 font-mono text-sm">
@@ -49,10 +49,10 @@ defmodule BlogWeb.PostLive.Editor do
             <.link
               :if={@live_action == :edit}
               id="view-post"
-              href={~p"/posts/#{@post.slug}"}
+              href={view_path(@post)}
               class="inline-flex min-h-11 items-center"
             >
-              view post
+              {if Post.about?(@post), do: "view page", else: "view post"}
             </.link>
             <.button id="save-post" variant="primary" phx-disable-with="saving...">
               -&gt; save
@@ -61,9 +61,21 @@ defmodule BlogWeb.PostLive.Editor do
         </div>
 
         <div class="grid gap-x-5 sm:grid-cols-2">
-          <.input field={@form[:title]} type="text" label="title" class={[title_class(), "min-h-12"]} />
+          <%!-- The about page's title and slug are fixed: it's always "about/" at /about. --%>
+          <.input
+            :if={!Post.about?(@post)}
+            field={@form[:title]}
+            type="text"
+            label="title"
+            class={[title_class(), "min-h-12"]}
+          />
 
-          <.input :if={@live_action == :edit} field={@form[:slug]} type="text" label="slug" />
+          <.input
+            :if={@live_action == :edit and !Post.about?(@post)}
+            field={@form[:slug]}
+            type="text"
+            label="slug"
+          />
 
           <div :if={@live_action == :new} id="slug-preview" class="mb-5">
             <span class="mb-1.5 block font-mono text-[0.8125rem] text-muted">url</span>
@@ -92,7 +104,7 @@ defmodule BlogWeb.PostLive.Editor do
       </.form>
 
       <div
-        :if={@live_action == :edit}
+        :if={@live_action == :edit and !Post.about?(@post)}
         class="mt-10 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-rule pt-5 font-mono text-sm"
       >
         <button
@@ -124,8 +136,15 @@ defmodule BlogWeb.PostLive.Editor do
 
   defp format_time(at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 
+  defp heading(:new, _post), do: "new post"
+  defp heading(:edit, post), do: if(Post.about?(post), do: "edit about page", else: "edit post")
+
+  defp view_path(post), do: if(Post.about?(post), do: ~p"/about", else: ~p"/posts/#{post.slug}")
+
   defp path_line(:new, _post), do: "posts/new"
-  defp path_line(:edit, post), do: "posts/#{post.slug}/edit"
+
+  defp path_line(:edit, post),
+    do: if(Post.about?(post), do: "about/edit", else: "posts/#{post.slug}/edit")
 
   def handle_event("validate", %{"post" => post_params}, socket) do
     changeset = Posts.change_post(socket.assigns.post, post_params)
@@ -152,6 +171,11 @@ defmodule BlogWeb.PostLive.Editor do
 
   def handle_event("unpublish", _params, socket) do
     {:noreply, save_post(socket, :edit, form_params(socket, %{"published_at" => nil}))}
+  end
+
+  # The about page can't be deleted: /about always needs its post.
+  def handle_event("delete", _params, %{assigns: %{post: %Post{slug: ".about"}}} = socket) do
+    {:noreply, put_flash(socket, :error, "The about page can't be deleted")}
   end
 
   def handle_event("delete", _params, socket) do
