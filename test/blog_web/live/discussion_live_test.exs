@@ -6,11 +6,23 @@ defmodule BlogWeb.DiscussionLiveTest do
   alias Blog.Discussions
   alias Blog.Posts
 
-  setup do
+  setup %{conn: conn} do
     {:ok, post} =
       Posts.create_post(%{"title" => "Pattern Matching", "body" => "The match operator."})
 
-    %{post: post}
+    # Rate limits count per IP and outlive each test, so every test here
+    # posts from its own address, as a different reader would.
+    %{post: post, conn: Plug.Test.put_peer_data(conn, peer())}
+  end
+
+  defp peer do
+    n = System.unique_integer([:positive])
+
+    %{
+      address: {10, rem(div(n, 65_536), 256), rem(div(n, 256), 256), rem(n, 256)},
+      port: 1,
+      ssl_cert: nil
+    }
   end
 
   defp discuss_path(post), do: ~p"/posts/#{post.slug}/discuss"
@@ -297,6 +309,86 @@ defmodule BlogWeb.DiscussionLiveTest do
       render_click(view, "react", %{"target" => "999999", "kind" => "heart"})
 
       assert Discussions.reaction_counts(post, nil) == %{}
+    end
+  end
+
+  describe "rate limits" do
+    test "mistakes don't use up the budget", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      for _ <- 1..5 do
+        view |> form("#comment-form", comment: %{author: "", body: ""}) |> render_submit()
+      end
+
+      view
+      |> form("#comment-form", comment: %{author: "ada", body: "Fixed it."})
+      |> render_submit()
+
+      assert [%{body: "Fixed it."}] = Discussions.list_comments(post)
+      refute has_element?(view, "#flash-error")
+    end
+
+    test "stops a sixth comment in a minute", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      for n <- 1..6 do
+        view
+        |> form("#comment-form", comment: %{author: "ada", body: "Comment #{n}"})
+        |> render_submit()
+      end
+
+      assert length(Discussions.list_comments(post)) == 5
+      assert has_element?(view, "#flash-error", "slow down")
+      # The rejected comment stays in the form to post later.
+      assert has_element?(view, "#comment_body", "Comment 6")
+    end
+
+    test "replies share the comment budget", %{conn: conn, post: post} do
+      {:ok, root} = Discussions.create_comment(post, %{"author" => "ada", "body" => "Top."})
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      for n <- 1..6 do
+        view |> element("#reply-to-#{root.id}") |> render_click()
+
+        view
+        |> form("#reply-form-#{root.id}", reply: %{author: "river", body: "Reply #{n}"})
+        |> render_submit()
+      end
+
+      assert length(Discussions.list_comments(post)) == 6
+      assert has_element?(view, "#flash-error", "slow down")
+      assert has_element?(view, "#reply-form-#{root.id} #reply_body", "Reply 6")
+    end
+
+    test "stops reactions past the limit", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      for _ <- 1..31, do: render_click(view, "react", %{"target" => "post", "kind" => "heart"})
+
+      # 30 toggles cancel out; the 31st, which would add it again, is refused.
+      refute has_element?(view, "#react-post-heart")
+      assert has_element?(view, "#flash-error", "slow down")
+    end
+
+    test "counts each reader separately", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      for n <- 1..5 do
+        view
+        |> form("#comment-form", comment: %{author: "ada", body: "Comment #{n}"})
+        |> render_submit()
+      end
+
+      other =
+        Plug.Test.put_peer_data(build_conn(), %{address: {192, 0, 2, 9}, port: 1, ssl_cert: nil})
+
+      {:ok, view, _html} = live(other, discuss_path(post))
+
+      view
+      |> form("#comment-form", comment: %{author: "river", body: "Mine."})
+      |> render_submit()
+
+      assert length(Discussions.list_comments(post)) == 6
     end
   end
 end

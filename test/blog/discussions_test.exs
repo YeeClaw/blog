@@ -277,4 +277,55 @@ defmodule Blog.DiscussionsTest do
       assert_receive {:reactions_changed, nil}
     end
   end
+
+  describe "rate limits" do
+    defp rate_key, do: "reader-#{System.unique_integer([:positive])}"
+
+    test "allow five comments a minute per key, replies included" do
+      post = post_fixture()
+      key = rate_key()
+      root = comment_fixture(post)
+
+      for _ <- 1..4, do: {:ok, _} = Discussions.create_comment(post, @valid_attrs, rate_key: key)
+      assert {:ok, _} = Discussions.create_reply(post, root, @valid_attrs, rate_key: key)
+
+      assert {:error, {:rate_limited, retry_ms}} =
+               Discussions.create_comment(post, @valid_attrs, rate_key: key)
+
+      assert retry_ms in 1..:timer.minutes(1)
+      assert {:ok, _} = Discussions.create_comment(post, @valid_attrs, rate_key: rate_key())
+    end
+
+    test "only count valid comments" do
+      post = post_fixture()
+      key = rate_key()
+
+      for _ <- 1..10 do
+        assert {:error, %Ecto.Changeset{}} =
+                 Discussions.create_comment(post, %{"body" => ""}, rate_key: key)
+      end
+
+      assert {:ok, _} = Discussions.create_comment(post, @valid_attrs, rate_key: key)
+    end
+
+    test "don't apply without a key" do
+      post = post_fixture()
+      for _ <- 1..6, do: assert({:ok, _} = Discussions.create_comment(post, @valid_attrs))
+    end
+
+    test "allow thirty reactions a minute and broadcast nothing when refused" do
+      post = post_fixture()
+      key = rate_key()
+
+      for _ <- 1..30,
+          do: {:ok, _} = Discussions.toggle_reaction(post, "me", :heart, rate_key: key)
+
+      Discussions.subscribe(post)
+
+      assert {:error, {:rate_limited, _}} =
+               Discussions.toggle_reaction(post, "me", :heart, rate_key: key)
+
+      refute_received {:reactions_changed, _}
+    end
+  end
 end
