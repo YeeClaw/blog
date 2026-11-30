@@ -1,0 +1,22 @@
+# An example deployment: the blog behind your existing reverse proxy, with the
+# SQLite database on a named volume. Works with `docker compose` and
+# `podman compose`.
+#
+#   cp deploy/blog.env.example deploy/blog.env   # then fill it in
+#   docker compose -f deploy/compose.yaml up -d --build
+#
+# Migrations run automatically when the container starts.
+services:
+  blog:
+    build: ..
+    image: coltco-blog:latest
+    restart: unless-stopped
+    env_file: blog.env
+    volumes:
+      - blog-data:/data
+    # Only the reverse proxy on this host should reach the blog directly.
+    ports:
+      - "127.0.0.1:4000:4000"
+
+volumes:
+  blog-data:

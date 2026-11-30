@@ -1,0 +1,63 @@
+name: Image
+
+# Builds the container image on every pull request, to catch a broken
+# Dockerfile before it merges, and pushes it to the forge's registry when
+# main changes. Rolling it out is up to the deployment (coltco-compose).
+#
+# Kaniko builds from the Dockerfile without a Docker daemon, which the
+# runner's job containers don't have. Its image has no Node.js, so the usual
+# checkout action can't run: Kaniko fetches the (public) repository itself,
+# at the exact commit being built.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: forge.coltco.net/austin/blog
+
+jobs:
+  image:
+    name: image
+    runs-on: node-alpine
+    container:
+      image: gcr.io/kaniko-project/executor:debug
+    steps:
+      - name: Build, and push on main
+        env:
+          REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          # The forge's public address: inside the runner, github.server_url
+          # can be an internal http:// one.
+          REPO: forge.coltco.net/${{ github.repository }}.git
+          SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -eu
+          short_sha=$(echo "$SHA" | cut -c1-8)
+          context="git://${REPO}#${REF}#${SHA}"
+
+          if [ "$EVENT" = "pull_request" ]; then
+            # Pull requests only build: a branch from a fork gets no registry
+            # secrets, and nothing unmerged should reach the registry.
+            set -- --no-push --cache=false
+          else
+            mkdir -p /kaniko/.docker
+            auth=$(printf '%s:%s' "$REGISTRY_USER" "$REGISTRY_TOKEN" | base64 | tr -d '\n')
+            printf '{"auths":{"forge.coltco.net":{"auth":"%s"}}}' "$auth" > /kaniko/.docker/config.json
+            set -- --destination "$IMAGE:latest" --destination "$IMAGE:$short_sha" \
+              --cache=true --cache-repo "$IMAGE-cache"
+          fi
+
+          /kaniko/executor \
+            --context "$context" \
+            --dockerfile Dockerfile \
+            --snapshot-mode=redo \
+            "$@"

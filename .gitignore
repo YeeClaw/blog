@@ -39,3 +39,6 @@ npm-debug.log
 *.db
 *.db-*
 
+
+# Real deployment settings (see deploy/blog.env.example).
+/deploy/blog.env
