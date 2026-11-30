@@ -26,13 +26,42 @@ defmodule Blog.Posts.Post do
     timestamps()
   end
 
+  # The special post behind /about. A leading dot marks it as hidden from the
+  # posts, the way a forge treats a .profile repository.
+  @about_slug ".about"
+
+  @doc "The slug of the special post that /about shows."
+  @spec about_slug() :: String.t()
+  def about_slug, do: @about_slug
+
+  @doc "Whether `post` is the special about post rather than a blog post."
+  @spec about?(t()) :: boolean()
+  def about?(%Post{slug: slug}), do: slug == @about_slug
+
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(%Post{} = post, attrs) do
     post
     |> cast(attrs, [:title, :body, :slug, :published_at])
     |> put_slug()
     |> validate_required([:title, :body, :slug])
+    |> validate_slug(post)
     |> unique_constraint(:slug)
+  end
+
+  # Slugs are lowercase words joined by hyphens, as slugify/1 makes them.
+  # .about is the one exception, and it can't be moved: no post becomes
+  # .about, and .about never becomes a post.
+  defp validate_slug(changeset, %Post{slug: @about_slug}) do
+    validate_change(changeset, :slug, fn :slug, _slug ->
+      [slug: "can't change on the about page"]
+    end)
+  end
+
+  defp validate_slug(changeset, _post) do
+    changeset
+    |> validate_format(:slug, ~r/^[a-z0-9]+(-[a-z0-9]+)*$/,
+      message: "use lowercase letters, digits and single hyphens"
+    )
   end
 
   @spec slugify(String.t()) :: String.t()

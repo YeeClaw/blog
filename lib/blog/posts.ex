@@ -13,7 +13,7 @@ defmodule Blog.Posts do
   which only an admin's view should ask for.
   """
   def list_posts(opts \\ []) do
-    Post |> maybe_drafts(opts) |> Repo.all()
+    posts_only() |> maybe_drafts(opts) |> Repo.all()
   end
 
   @doc """
@@ -21,7 +21,7 @@ defmodule Blog.Posts do
   out.
   """
   def list_published_posts() do
-    Post
+    posts_only()
     |> where_published()
     |> order_by(desc: :published_at)
     |> Repo.all()
@@ -44,7 +44,7 @@ defmodule Blog.Posts do
   """
   def search_posts(term, opts \\ []) do
     query =
-      from p in Post,
+      from p in posts_only(),
         where: like(p.title, ^"%#{term}%"),
         order_by: [desc: p.inserted_at]
 
@@ -56,8 +56,26 @@ defmodule Blog.Posts do
   `Ecto.NoResultsError` (a 404) unless `drafts?: true`.
   """
   def get_post_by_slug!(slug, opts \\ []) do
-    Post |> maybe_drafts(opts) |> Repo.get_by!(slug: slug)
+    posts_only() |> maybe_drafts(opts) |> Repo.get_by!(slug: slug)
   end
+
+  @doc """
+  The special post behind /about (slug `.about`), or `nil`. Readers only get
+  it once it's published and written; `drafts?: true` (for admins) returns it
+  whatever its state, so there is always something to edit.
+  """
+  @spec get_about(keyword()) :: Post.t() | nil
+  def get_about(opts \\ []) do
+    query = from(p in Post, where: p.slug == ^Post.about_slug())
+
+    if Keyword.get(opts, :drafts?, false),
+      do: Repo.one(query),
+      else: query |> where([p], p.body != "") |> where_published() |> Repo.one()
+  end
+
+  # Blog posts, without the special .about post, which is a page rather than
+  # a post: it never appears in lists, search, feeds or /posts/:slug.
+  defp posts_only, do: from(p in Post, where: p.slug != ^Post.about_slug())
 
   defp maybe_drafts(query, opts) do
     if Keyword.get(opts, :drafts?, false), do: query, else: where_published(query)

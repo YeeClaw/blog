@@ -1,10 +1,18 @@
 <main>
   <article id="about" class="wrap">
     <h1>about/</h1>
+    <p :if={@admin? and @about} id="about-admin" class="meta">
+      {admin_note(@status, @body_html)} ·
+      <a id="edit-about" href={~p"/posts/#{@about.id}/edit"}>edit</a>
+    </p>
     <hr class="rule" />
 
-    <div class="prose">
-      <%!-- TODO: replace both placeholders with your own words before launch. --%>
+    <div :if={@body_html} id="about-body" class="prose">
+      {Phoenix.HTML.raw(@body_html)}
+    </div>
+
+    <%!-- Shown until the .about post is written and published. --%>
+    <div :if={!@body_html} id="about-placeholder" class="prose">
       <p>
         <span class="placeholder">[ONE OR TWO SENTENCES: WHO YOU ARE AND WHAT YOU WORK ON]</span>
       </p>
@@ -25,11 +33,13 @@
 
       <h2>Elsewhere</h2>
     </div>
-    <dl class="links">
-      <dt>code</dt>
-      <dd><a href="https://forge.coltco.net/austin">forge.coltco.net/austin</a></dd>
-      <dt>contact</dt>
-      <dd><span class="placeholder">[EMAIL OR OTHER CONTACT]</span></dd>
-    </dl>
+    <%= if !@body_html do %>
+      <dl class="links">
+        <dt>code</dt>
+        <dd><a href="https://forge.coltco.net/austin">forge.coltco.net/austin</a></dd>
+        <dt>contact</dt>
+        <dd><span class="placeholder">[EMAIL OR OTHER CONTACT]</span></dd>
+      </dl>
+    <% end %>
   </article>
 </main>
