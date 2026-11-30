@@ -30,7 +30,7 @@ To try admin pages locally without Authentik, open
 ## Deploying
 
 The blog ships as a container: a Phoenix release on Debian, with the SQLite
-database on a volume at `/data`. Migrations run when the container starts.
+database on a volume at `/var/lib/blog`. Migrations run when the container starts.
 
 ```sh
 cp deploy/blog.env.example deploy/blog.env   # fill it in; it's git-ignored
@@ -47,7 +47,7 @@ Back up the database by copying it out of the volume while the blog runs:
 
 ```sh
 docker compose -f deploy/compose.yaml exec blog \
-  sqlite3 /data/blog.db ".backup /data/backup.db"
+  sqlite3 /var/lib/blog/blog.db ".backup /var/lib/blog/backup.db"
 ```
 
 ## Project Structure

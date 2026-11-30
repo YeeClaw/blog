@@ -13,7 +13,7 @@ services:
     restart: unless-stopped
     env_file: blog.env
     volumes:
-      - blog-data:/data
+      - blog-data:/var/lib/blog
     # Only the reverse proxy on this host should reach the blog directly.
     ports:
       - "127.0.0.1:4000:4000"
