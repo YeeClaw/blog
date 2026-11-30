@@ -5,6 +5,24 @@ defmodule Blog.Discussions do
   alias Blog.Discussions.Comment
   alias Blog.Posts.Post
 
+  @doc """
+  Subscribes the caller to new comments on `post`. Each one arrives as
+  `{:comment_created, %Comment{}}`.
+  """
+  @spec subscribe(Post.t()) :: :ok | {:error, term()}
+  def subscribe(%Post{} = post) do
+    Phoenix.PubSub.subscribe(Blog.PubSub, topic(post.id))
+  end
+
+  defp topic(post_id), do: "post:#{post_id}:comments"
+
+  defp broadcast({:ok, %Comment{} = comment} = result) do
+    Phoenix.PubSub.broadcast(Blog.PubSub, topic(comment.post_id), {:comment_created, comment})
+    result
+  end
+
+  defp broadcast(result), do: result
+
   @spec get_comment!(integer() | String.t()) :: Comment.t()
   def get_comment!(id) do
     Repo.get!(Comment, id)
@@ -15,7 +33,7 @@ defmodule Blog.Discussions do
     query =
       from c in Comment,
         where: c.post_id == ^post.id,
-        order_by: [asc: c.inserted_at]
+        order_by: [asc: c.inserted_at, asc: c.id]
 
     Repo.all(query)
   end
@@ -25,6 +43,7 @@ defmodule Blog.Discussions do
     Ecto.build_assoc(post, :comments)
     |> Comment.changeset(attrs)
     |> Repo.insert()
+    |> broadcast()
   end
 
   @spec update_comment(Comment.t(), map()) :: {:ok, Comment.t()} | {:error, Ecto.Changeset.t()}

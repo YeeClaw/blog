@@ -48,6 +48,30 @@ defmodule Blog.DiscussionsTest do
     end
   end
 
+  describe "subscribe/1" do
+    test "delivers new comments on that post only" do
+      post = post_fixture()
+      other = post_fixture("Another Post")
+      :ok = Discussions.subscribe(post)
+
+      comment = comment_fixture(post)
+      _elsewhere = comment_fixture(other)
+
+      assert_receive {:comment_created, %Comment{id: id}}
+      assert id == comment.id
+      refute_receive {:comment_created, _}
+    end
+
+    test "sends nothing when the comment is invalid" do
+      post = post_fixture()
+      :ok = Discussions.subscribe(post)
+
+      {:error, _} = Discussions.create_comment(post, %{"author" => "", "body" => ""})
+
+      refute_receive {:comment_created, _}
+    end
+  end
+
   describe "list_comments/1" do
     # Timestamps have one-second precision, so the older comment is backdated
     # explicitly. It is inserted second, so id order alone would fail this test.
