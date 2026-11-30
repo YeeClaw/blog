@@ -66,6 +66,8 @@ pre {
   line-height: 1.6;
 }
 pre code { font-size: inherit; }
+/* The 404 page echoes the path asked for; a long one wraps on a phone. */
+#error-path { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* Syntax highlighting. Lumis tags tokens with classes named after tree-sitter
    captures (l-keyword-function, l-string-special...), so prefix selectors
