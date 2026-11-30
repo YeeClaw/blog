@@ -36,6 +36,7 @@ defmodule BlogWeb.Router do
     live "/posts", PostLive.Index, :index
     live "/posts/new", PostLive.Editor, :new
     live "/posts/:id/edit", PostLive.Editor, :edit
+    live "/posts/:slug/discuss", DiscussionLive
   end
 
   # Defined after the live routes so "/posts/new" is matched before "/posts/:slug".

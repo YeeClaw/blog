@@ -13,8 +13,7 @@
     <div id="post-body" class="prose">{raw(@body_html)}</div>
 
     <footer class="post-footer">
-      <%!-- Plain string until the discussion route exists; then switch to ~p for a checked path. --%>
-      <a id="discuss-link" class="button" href={"/posts/#{@post.slug}/discuss"}>
+      <a id="discuss-link" class="button" href={~p"/posts/#{@post.slug}/discuss"}>
         -&gt; discuss this post
       </a>
     </footer>
