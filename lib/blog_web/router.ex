@@ -18,6 +18,12 @@ defmodule BlogWeb.Router do
     plug :put_secure_browser_headers
   end
 
+  # Machine-readable files for crawlers and feed readers. No `accepts` plug:
+  # crawlers send all sorts of Accept headers, and each response sets its own type.
+  pipeline :feeds do
+    plug :put_secure_browser_headers
+  end
+
   pipeline :api do
     plug :accepts, ["json"]
   end
@@ -38,6 +44,14 @@ defmodule BlogWeb.Router do
 
     get "/about", PageController, :about
     get "/posts/:slug", PostController, :show
+  end
+
+  scope "/", BlogWeb do
+    pipe_through :feeds
+
+    get "/robots.txt", FeedController, :robots
+    get "/sitemap.xml", FeedController, :sitemap
+    get "/feed.xml", FeedController, :atom
   end
 
   # Other scopes may use custom stacks.

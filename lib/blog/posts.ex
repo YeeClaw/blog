@@ -12,6 +12,18 @@ defmodule Blog.Posts do
     Repo.all(Post)
   end
 
+  @doc """
+  Posts with a `published_at`, newest first. Drafts are left out.
+  """
+  def list_published_posts() do
+    query =
+      from p in Post,
+        where: not is_nil(p.published_at),
+        order_by: [desc: p.published_at]
+
+    Repo.all(query)
+  end
+
   def search_posts(term) do
     query =
       from p in Post,
