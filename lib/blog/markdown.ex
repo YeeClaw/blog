@@ -12,7 +12,11 @@ defmodule Blog.Markdown do
       autolink: true,
       tasklist: true,
       footnotes: true
-    ]
+    ],
+    # Code blocks are highlighted on the server with CSS classes rather than
+    # inline colours, so the theme's light and dark palettes both apply and
+    # post pages need no JavaScript. The colours live in static.css.
+    syntax_highlight: [engine: :lumis, opts: [formatter: {:html_linked, []}]]
   ]
 
   @doc """

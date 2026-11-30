@@ -31,6 +31,10 @@ config :blog, BlogWeb.Endpoint,
 # at the `config/runtime.exs`.
 config :blog, Blog.Mailer, adapter: Swoosh.Adapters.Local
 
+# Build MDEx's native library with Lumis, the tree-sitter highlighter for
+# code blocks in posts.
+config :mdex_native, syntax_highlighter: :lumis
+
 # Configure esbuild (the version is required)
 config :esbuild,
   version: "0.25.4",
