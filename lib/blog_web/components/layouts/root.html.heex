@@ -9,6 +9,7 @@
     </.live_title>
     <meta :if={assigns[:meta_description]} name="description" content={@meta_description} />
     <link :if={assigns[:canonical_url]} rel="canonical" href={@canonical_url} />
+    <link rel="alternate" type="application/atom+xml" title="coltco" href={~p"/feed.xml"} />
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
     </script>

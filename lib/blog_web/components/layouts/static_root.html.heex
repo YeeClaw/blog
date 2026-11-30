@@ -15,6 +15,7 @@
       content={@meta_description}
     />
     <meta :if={assigns[:canonical_url]} property="og:url" content={@canonical_url} />
+    <link rel="alternate" type="application/atom+xml" title="coltco" href={~p"/feed.xml"} />
     <.json_ld :if={assigns[:json_ld]} data={@json_ld} />
     <.static_styles />
   </head>
