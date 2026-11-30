@@ -14,6 +14,9 @@ defmodule Blog.Application do
        repos: Application.fetch_env!(:blog, :ecto_repos), skip: skip_migrations?()},
       {DNSCluster, query: Application.get_env(:blog, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Blog.PubSub},
+      # Fire-and-forget work that must never hold up a response, such as
+      # sending analytics events.
+      {Task.Supervisor, name: Blog.TaskSupervisor},
       {Blog.RateLimiter, clean_period: :timer.minutes(1)},
       # Fetches and refreshes Authentik's OpenID configuration and keys, when
       # sign-in is configured.

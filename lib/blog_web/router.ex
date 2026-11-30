@@ -12,6 +12,7 @@ defmodule BlogWeb.Router do
     plug :put_secure_browser_headers
     plug :put_reactor_id
     plug :fetch_current_user
+    plug BlogWeb.Analytics
   end
 
   # Static reader pages: no session, no CSRF token and no JavaScript, so the
@@ -22,6 +23,7 @@ defmodule BlogWeb.Router do
     # nothing here writes it, so these pages never set a cookie.
     plug :fetch_session
     plug :fetch_current_user
+    plug BlogWeb.Analytics
     plug :put_root_layout, html: {BlogWeb.Layouts, :static_root}
     plug :put_secure_browser_headers
   end
@@ -44,7 +46,8 @@ defmodule BlogWeb.Router do
       live "/posts/:id/edit", PostLive.Editor, :edit
     end
 
-    live_session :public, on_mount: [{BlogWeb.UserAuth, :mount_current_user}] do
+    live_session :public,
+      on_mount: [{BlogWeb.UserAuth, :mount_current_user}, {BlogWeb.Analytics, :track_navigation}] do
       # The posts list is the home page; "/posts" stays as an alias for old links.
       live "/", PostLive.Index, :index
       live "/posts", PostLive.Index, :index
