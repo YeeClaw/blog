@@ -33,6 +33,16 @@ defmodule BlogWeb.ConnCase do
 
   setup tags do
     Blog.DataCase.setup_sandbox(tags)
-    {:ok, conn: Phoenix.ConnTest.build_conn()}
+
+    # Rate limits count per IP across the whole suite, so each test gets its
+    # own address and can't use up another test's budget.
+    n = System.unique_integer([:positive])
+    address = {10, rem(div(n, 65_536), 256), rem(div(n, 256), 256), rem(n, 256)}
+
+    conn =
+      Phoenix.ConnTest.build_conn()
+      |> Plug.Test.put_peer_data(%{address: address, port: 4000, ssl_cert: nil})
+
+    {:ok, conn: conn}
   end
 end

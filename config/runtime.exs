@@ -16,6 +16,13 @@ import Config
 #
 # Alternatively, you can use `mix phx.gen.release` to generate a `bin/server`
 # script that automatically sets the env var above.
+# Behind a reverse proxy, name the header it puts the reader's IP in (for
+# example x-forwarded-for), so rate limits count each reader rather than the
+# proxy. See BlogWeb.ClientIP.
+if header = System.get_env("CLIENT_IP_HEADER") do
+  config :blog, :client_ip_header, String.downcase(header)
+end
+
 if System.get_env("PHX_SERVER") do
   config :blog, BlogWeb.Endpoint, server: true
 end
