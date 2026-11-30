@@ -120,4 +120,183 @@ defmodule BlogWeb.DiscussionLiveTest do
     [canonical] = doc |> LazyHTML.query("link[rel='canonical']") |> LazyHTML.attribute("href")
     assert URI.parse(canonical).path == "/posts/#{post.slug}/discuss"
   end
+
+  # A chain of replies `length` deep below one top-level comment, returned
+  # top first.
+  defp chain(post, length) do
+    {:ok, root} = Discussions.create_comment(post, %{"author" => "ada", "body" => "depth 0"})
+
+    Enum.scan(1..(length - 1)//1, root, fn depth, parent ->
+      {:ok, reply} =
+        Discussions.create_reply(post, parent, %{"author" => "river", "body" => "depth #{depth}"})
+
+      reply
+    end)
+    |> then(&[root | &1])
+  end
+
+  describe "threads" do
+    test "nests replies inside their parent's thread", %{conn: conn, post: post} do
+      [root, reply] = chain(post, 2)
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      assert has_element?(view, "#comments-#{root.id} #replies-#{root.id} #comment-#{reply.id}")
+      assert has_element?(view, "#toggle-#{root.id}[aria-expanded='true']")
+      refute has_element?(view, "#toggle-#{reply.id}")
+      assert has_element?(view, "#comment-count", "2 comments")
+    end
+
+    test "replying inline adds the reply under its parent", %{conn: conn, post: post} do
+      {:ok, root} = Discussions.create_comment(post, %{"author" => "ada", "body" => "Top."})
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      refute has_element?(view, "#reply-form-#{root.id}")
+      view |> element("#reply-to-#{root.id}") |> render_click()
+      assert has_element?(view, "#reply-form-#{root.id}")
+
+      view
+      |> form("#reply-form-#{root.id}", reply: %{author: "river", body: "Agreed."})
+      |> render_submit()
+
+      [_, reply] = Discussions.list_comments(post)
+      assert reply.parent_id == root.id
+      assert has_element?(view, "#replies-#{root.id} #comment-#{reply.id}", "Agreed.")
+      refute has_element?(view, "#reply-form-#{root.id}")
+      assert has_element?(view, "#comment-count", "2 comments")
+    end
+
+    test "an invalid reply keeps the form open with errors", %{conn: conn, post: post} do
+      {:ok, root} = Discussions.create_comment(post, %{"author" => "ada", "body" => "Top."})
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      view |> element("#reply-to-#{root.id}") |> render_click()
+
+      view
+      |> form("#reply-form-#{root.id}", reply: %{author: "", body: ""})
+      |> render_submit()
+
+      assert has_element?(view, "#reply-form-#{root.id}", "can't be blank")
+      assert length(Discussions.list_comments(post)) == 1
+    end
+
+    test "cancel closes the reply form", %{conn: conn, post: post} do
+      {:ok, root} = Discussions.create_comment(post, %{"author" => "ada", "body" => "Top."})
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      view |> element("#reply-to-#{root.id}") |> render_click()
+      view |> element("#cancel-reply-#{root.id}") |> render_click()
+
+      refute has_element?(view, "#reply-form-#{root.id}")
+    end
+
+    test "shows replies posted elsewhere in the right thread", %{conn: conn, post: post} do
+      [root] = chain(post, 1)
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      {:ok, reply} =
+        Discussions.create_reply(post, root, %{"author" => "zed", "body" => "From afar."})
+
+      assert has_element?(view, "#replies-#{root.id} #comment-#{reply.id}", "From afar.")
+    end
+
+    test "hands deep branches to a continue link", %{conn: conn, post: post} do
+      comments = chain(post, 8)
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      # Phones stop at depth 3: depth 4 and 5 render, hidden on small screens.
+      d3 = Enum.at(comments, 3)
+      assert has_element?(view, "#continue-#{d3.id}.sm\\:hidden")
+      assert has_element?(view, "#replies-#{d3.id}.hidden")
+
+      # Desktops stop at depth 5: depth 6 and below are not on the page.
+      d5 = Enum.at(comments, 5)
+      assert has_element?(view, "#continue-#{d5.id}", "2 replies")
+      refute has_element?(view, "#comment-#{Enum.at(comments, 6).id}")
+    end
+  end
+
+  describe "the thread page" do
+    test "shows one branch from the comment down", %{conn: conn, post: post} do
+      comments = chain(post, 8)
+      d5 = Enum.at(comments, 5)
+
+      {:ok, index, _html} = live(conn, discuss_path(post))
+
+      {:ok, view, _html} =
+        index |> element("#continue-#{d5.id}") |> render_click() |> follow_redirect(conn)
+
+      assert has_element?(view, "#comments-#{d5.id}")
+      assert has_element?(view, "#comment-#{Enum.at(comments, 7).id}")
+      refute has_element?(view, "#comment-#{Enum.at(comments, 4).id}")
+      assert has_element?(view, "#thread-context", "river")
+      assert has_element?(view, "#back-to-discussion")
+      refute has_element?(view, "#comment-form")
+    end
+
+    test "returns 404 for a comment on another post", %{conn: conn, post: post} do
+      {:ok, other} = Posts.create_post(%{"title" => "Other", "body" => "Other body."})
+      {:ok, foreign} = Discussions.create_comment(other, %{"author" => "ada", "body" => "Hi."})
+
+      assert_error_sent 404, fn -> get(conn, "#{discuss_path(post)}/#{foreign.id}") end
+      assert_error_sent 404, fn -> get(conn, "#{discuss_path(post)}/nope") end
+    end
+
+    test "has its own canonical URL", %{conn: conn, post: post} do
+      [root] = chain(post, 1)
+      path = "#{discuss_path(post)}/#{root.id}"
+      doc = conn |> get(path) |> html_response(200) |> LazyHTML.from_document()
+
+      [canonical] = doc |> LazyHTML.query("link[rel='canonical']") |> LazyHTML.attribute("href")
+      assert URI.parse(canonical).path == path
+    end
+  end
+
+  describe "reactions" do
+    test "reacting to the post toggles your reaction", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, discuss_path(post))
+      refute has_element?(view, "#react-post-heart")
+
+      view |> element("#pick-post-heart") |> render_click()
+      assert has_element?(view, "#react-post-heart[aria-pressed='true']", "1")
+
+      view |> element("#react-post-heart") |> render_click()
+      refute has_element?(view, "#react-post-heart")
+    end
+
+    test "reacting to a comment updates that comment", %{conn: conn, post: post} do
+      [root] = chain(post, 1)
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      view |> element("#pick-#{root.id}-idea") |> render_click()
+      assert has_element?(view, "#react-#{root.id}-idea[aria-pressed='true']", "1")
+      refute has_element?(view, "#react-post-idea")
+    end
+
+    test "shows other readers' reactions live, not as yours", %{conn: conn, post: post} do
+      [root] = chain(post, 1)
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      {:ok, _} = Discussions.toggle_reaction(root, "someone-else", :laugh)
+
+      assert has_element?(view, "#react-#{root.id}-laugh[aria-pressed='false']", "1")
+    end
+
+    test "the same browser keeps its reactions across visits", %{conn: conn, post: post} do
+      conn = get(conn, discuss_path(post))
+      {:ok, view, _html} = live(conn, discuss_path(post))
+      view |> element("#pick-post-thumbs_up") |> render_click()
+
+      {:ok, view, _html} = live(recycle(conn), discuss_path(post))
+      assert has_element?(view, "#react-post-thumbs_up[aria-pressed='true']")
+    end
+
+    test "ignores unknown kinds and targets", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      render_click(view, "react", %{"target" => "post", "kind" => "rocket"})
+      render_click(view, "react", %{"target" => "999999", "kind" => "heart"})
+
+      assert Discussions.reaction_counts(post, nil) == %{}
+    end
+  end
 end

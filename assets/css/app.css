@@ -63,3 +63,14 @@
 
 /* Make LiveView wrapper divs transparent for layout */
 [data-phx-session], [data-phx-teleported-src] { display: contents }
+
+/* Discussion threads collapse in the browser: the toggle adds .collapsed to
+   the thread's <li>. Child combinators keep a collapsed thread from affecting
+   the replies nested inside it. */
+.thread:not(.collapsed) > article .when-collapsed,
+.thread.collapsed > article .when-open,
+.thread.collapsed > article .thread-body,
+.thread.collapsed > .thread-children,
+.thread.collapsed > .thread-continue {
+  display: none;
+}

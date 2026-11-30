@@ -8,6 +8,7 @@ defmodule BlogWeb.Router do
     plug :put_root_layout, html: {BlogWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug :put_reactor_id
   end
 
   # Static reader pages: no session, no CSRF token and no JavaScript, so the
@@ -36,7 +37,8 @@ defmodule BlogWeb.Router do
     live "/posts", PostLive.Index, :index
     live "/posts/new", PostLive.Editor, :new
     live "/posts/:id/edit", PostLive.Editor, :edit
-    live "/posts/:slug/discuss", DiscussionLive
+    live "/posts/:slug/discuss", DiscussionLive, :index
+    live "/posts/:slug/discuss/:comment_id", DiscussionLive, :thread
   end
 
   # Defined after the live routes so "/posts/new" is matched before "/posts/:slug".
@@ -53,6 +55,20 @@ defmodule BlogWeb.Router do
     get "/robots.txt", FeedController, :robots
     get "/sitemap.xml", FeedController, :sitemap
     get "/feed.xml", FeedController, :atom
+  end
+
+  # Gives each browser a random id in its signed session cookie, which
+  # reactions use to tell readers apart. See Blog.Discussions.Reaction.
+  defp put_reactor_id(conn, _opts) do
+    if get_session(conn, "reactor_id") do
+      conn
+    else
+      put_session(
+        conn,
+        "reactor_id",
+        Base.url_encode64(:crypto.strong_rand_bytes(16), padding: false)
+      )
+    end
   end
 
   # Other scopes may use custom stacks.
