@@ -20,7 +20,14 @@ defmodule BlogWeb.FeedControllerTest do
 
     {:ok, draft} = Posts.create_post(%{"title" => "Secret Draft", "body" => "Not yet."})
 
-    %{published: published, older: older, draft: draft}
+    {:ok, scheduled} =
+      Posts.create_post(%{
+        "title" => "Coming Soon",
+        "body" => "Later.",
+        "published_at" => ~U[2099-01-01 00:00:00Z]
+      })
+
+    %{published: published, older: older, draft: draft, scheduled: scheduled}
   end
 
   describe "GET /robots.txt" do
@@ -108,5 +115,13 @@ defmodule BlogWeb.FeedControllerTest do
     {:ok, doc}
   catch
     :exit, reason -> {:error, reason}
+  end
+
+  test "scheduled posts stay out of the feed and sitemap until their time", %{
+    conn: conn,
+    scheduled: scheduled
+  } do
+    refute conn |> get(~p"/feed.xml") |> response(200) =~ scheduled.slug
+    refute build_conn() |> get(~p"/sitemap.xml") |> response(200) =~ scheduled.slug
   end
 end

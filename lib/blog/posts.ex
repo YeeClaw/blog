@@ -9,7 +9,7 @@ defmodule Blog.Posts do
   end
 
   @doc """
-  Every post. Drafts (no `published_at`) are left out unless `drafts?: true`,
+  Every post. Drafts and scheduled posts are left out unless `drafts?: true`,
   which only an admin's view should ask for.
   """
   def list_posts(opts \\ []) do
@@ -17,15 +17,26 @@ defmodule Blog.Posts do
   end
 
   @doc """
-  Posts with a `published_at`, newest first. Drafts are left out.
+  Posts readers can see, newest first: drafts and scheduled posts are left
+  out.
   """
   def list_published_posts() do
-    query =
-      from p in Post,
-        where: not is_nil(p.published_at),
-        order_by: [desc: p.published_at]
+    Post
+    |> where_published()
+    |> order_by(desc: :published_at)
+    |> Repo.all()
+  end
 
-    Repo.all(query)
+  @doc """
+  Where a post stands: `:draft` with no `published_at`, `:scheduled` while
+  it's in the future, `:published` once it has passed.
+  """
+  @spec status(Post.t(), DateTime.t()) :: :draft | :scheduled | :published
+  def status(post, now \\ DateTime.utc_now())
+  def status(%Post{published_at: nil}, _now), do: :draft
+
+  def status(%Post{published_at: at}, now) do
+    if DateTime.compare(at, now) == :gt, do: :scheduled, else: :published
   end
 
   @doc """
@@ -41,17 +52,24 @@ defmodule Blog.Posts do
   end
 
   @doc """
-  The post with `slug`. A draft raises `Ecto.NoResultsError` (a 404) unless
-  `drafts?: true`.
+  The post with `slug`. A draft or scheduled post raises
+  `Ecto.NoResultsError` (a 404) unless `drafts?: true`.
   """
   def get_post_by_slug!(slug, opts \\ []) do
     Post |> maybe_drafts(opts) |> Repo.get_by!(slug: slug)
   end
 
   defp maybe_drafts(query, opts) do
-    if Keyword.get(opts, :drafts?, false),
-      do: query,
-      else: where(query, [p], not is_nil(p.published_at))
+    if Keyword.get(opts, :drafts?, false), do: query, else: where_published(query)
+  end
+
+  # A scheduled post appears once its time comes, with no job to flip it:
+  # every reader-facing query compares published_at with the clock.
+  # SQLite compares the stored ISO 8601 text, so the clock is cut to whole
+  # seconds to match how published_at is stored.
+  defp where_published(query) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+    where(query, [p], not is_nil(p.published_at) and p.published_at <= ^now)
   end
 
   def create_post(attrs \\ %{}) do

@@ -27,7 +27,25 @@ defmodule BlogWeb.PostLive.Editor do
             </h1>
           </div>
           <div class="flex flex-wrap items-center gap-5 font-mono text-sm">
-            <span class="text-muted">{if @post.published_at, do: "published", else: "draft"}</span>
+            <span id="post-status" class="text-muted">{status_line(@post)}</span>
+            <button
+              :if={@live_action == :edit and Posts.status(@post) != :published}
+              type="button"
+              id="publish-now"
+              phx-click="publish_now"
+              class="inline-flex min-h-11 cursor-pointer items-center text-accent underline"
+            >
+              publish now
+            </button>
+            <button
+              :if={@live_action == :edit and @post.published_at}
+              type="button"
+              id="unpublish"
+              phx-click="unpublish"
+              class="inline-flex min-h-11 cursor-pointer items-center text-accent underline"
+            >
+              {if Posts.status(@post) == :scheduled, do: "cancel schedule", else: "unpublish"}
+            </button>
             <.link
               :if={@live_action == :edit}
               id="view-post"
@@ -61,8 +79,33 @@ defmodule BlogWeb.PostLive.Editor do
           </div>
         </div>
 
+        <div class="grid gap-x-5 sm:grid-cols-2">
+          <div>
+            <.input field={@form[:published_at]} type="datetime-local" label="publish at (UTC)" />
+            <p class="-mt-3 mb-5 font-mono text-[0.8125rem] text-muted">
+              empty: a draft. a future time: scheduled, hidden until then.
+            </p>
+          </div>
+        </div>
+
         <.input field={@form[:body]} type="textarea" label="body.md" rows="22" />
       </.form>
+
+      <div
+        :if={@live_action == :edit}
+        class="mt-10 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-rule pt-5 font-mono text-sm"
+      >
+        <button
+          type="button"
+          id="delete-post"
+          phx-click="delete"
+          data-confirm={"Delete “#{@post.title}” and its discussion? This can't be undone."}
+          class="inline-flex min-h-11 cursor-pointer items-center text-error underline"
+        >
+          delete post
+        </button>
+        <span class="text-muted">removes the post, its comments and its reactions.</span>
+      </div>
     </Layouts.app>
     """
   end
@@ -70,6 +113,16 @@ defmodule BlogWeb.PostLive.Editor do
   defp title_class,
     do:
       "w-full border-0 border-b-2 border-accent bg-panel px-3 font-mono text-base font-bold text-ink focus:outline-none"
+
+  defp status_line(post) do
+    case Posts.status(post) do
+      :draft -> "draft"
+      :scheduled -> "scheduled for #{format_time(post.published_at)}"
+      :published -> "published #{format_time(post.published_at)}"
+    end
+  end
+
+  defp format_time(at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 
   defp path_line(:new, _post), do: "posts/new"
   defp path_line(:edit, post), do: "posts/#{post.slug}/edit"
@@ -89,6 +142,28 @@ defmodule BlogWeb.PostLive.Editor do
     updated_state = save_post(socket, socket.assigns.live_action, post_params)
     {:noreply, updated_state}
   end
+
+  # Publishing keeps any unsaved edits in the form: it saves them together
+  # with the new publish time.
+  def handle_event("publish_now", _params, socket) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+    {:noreply, save_post(socket, :edit, form_params(socket, %{"published_at" => now}))}
+  end
+
+  def handle_event("unpublish", _params, socket) do
+    {:noreply, save_post(socket, :edit, form_params(socket, %{"published_at" => nil}))}
+  end
+
+  def handle_event("delete", _params, socket) do
+    {:ok, post} = Posts.delete_post(socket.assigns.post)
+
+    {:noreply,
+     socket
+     |> put_flash(:info, "Deleted “#{post.title}”")
+     |> push_navigate(to: ~p"/")}
+  end
+
+  defp form_params(socket, overrides), do: Map.merge(socket.assigns.form.params, overrides)
 
   defp save_post(socket, :new, post_params) do
     case Posts.create_post(post_params) do
