@@ -147,15 +147,31 @@ defmodule BlogWeb.PostLive.Index do
     end)
   end
 
-  # Published posts newest first, then drafts (no published_at) last.
-  defp sort_key(%{published_at: nil, inserted_at: at}), do: {0, NaiveDateTime.to_iso8601(at)}
-  defp sort_key(%{published_at: at}), do: {1, DateTime.to_iso8601(at)}
+  # Scheduled posts first (only admins see them), then published posts
+  # newest first, then drafts last.
+  defp sort_key(post) do
+    case Posts.status(post) do
+      :scheduled -> {2, DateTime.to_iso8601(post.published_at)}
+      :published -> {1, DateTime.to_iso8601(post.published_at)}
+      :draft -> {0, NaiveDateTime.to_iso8601(post.inserted_at)}
+    end
+  end
 
-  defp group_label(%{published_at: nil}), do: "drafts"
-  defp group_label(%{published_at: at}), do: Integer.to_string(at.year)
+  defp group_label(post) do
+    case Posts.status(post) do
+      :scheduled -> "scheduled"
+      :published -> Integer.to_string(post.published_at.year)
+      :draft -> "drafts"
+    end
+  end
 
-  defp day(%{published_at: nil}), do: "draft"
-  defp day(%{published_at: at}), do: Calendar.strftime(at, "%m-%d")
+  defp day(post) do
+    case Posts.status(post) do
+      :scheduled -> Calendar.strftime(post.published_at, "%Y-%m-%d")
+      :published -> Calendar.strftime(post.published_at, "%m-%d")
+      :draft -> "draft"
+    end
+  end
 
   defp status_line("", _matches, 1), do: "1 post"
   defp status_line("", _matches, total), do: "#{total} posts"

@@ -127,4 +127,19 @@ defmodule BlogWeb.PostLive.IndexTest do
       refute has_element?(view, "a[href='/posts/#{draft.slug}']")
     end
   end
+
+  test "admins see scheduled posts in their own group; readers don't", %{conn: conn} do
+    {:ok, scheduled} =
+      Posts.create_post(%{
+        "title" => "Coming Soon",
+        "body" => "Later.",
+        "published_at" => ~U[2099-03-04 00:00:00Z]
+      })
+
+    {:ok, view, _html} = live(conn, ~p"/")
+    assert has_element?(view, "#groups-scheduled", "2099-03-04")
+
+    {:ok, view, _html} = live(build_conn(), ~p"/")
+    refute has_element?(view, "a[href='/posts/#{scheduled.slug}']")
+  end
 end

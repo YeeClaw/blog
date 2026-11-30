@@ -106,4 +106,74 @@ defmodule BlogWeb.PostLive.EditorTest do
       assert_raise Ecto.NoResultsError, fn -> live(conn, ~p"/posts/999999/edit") end
     end
   end
+
+  describe "publishing" do
+    setup :sign_in_admin
+
+    setup do
+      {:ok, post} = Posts.create_post(%{"title" => "To Publish", "body" => "Body."})
+      %{post: post}
+    end
+
+    test "publish now publishes, keeping unsaved edits", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+      assert has_element?(view, "#post-status", "draft")
+
+      view |> form("#post-form", post: %{body: "Edited before publishing."}) |> render_change()
+      view |> element("#publish-now") |> render_click()
+
+      post = Posts.get_post!(post.id)
+      assert Posts.status(post) == :published
+      assert post.body == "Edited before publishing."
+      assert has_element?(view, "#post-status", "published")
+      refute has_element?(view, "#publish-now")
+    end
+
+    test "unpublish makes it a draft again", %{conn: conn, post: post} do
+      {:ok, post} = Posts.update_post(post, %{"published_at" => ~U[2025-01-01 00:00:00Z]})
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+
+      view |> element("#unpublish", "unpublish") |> render_click()
+
+      assert Posts.get_post!(post.id).published_at == nil
+      assert has_element?(view, "#post-status", "draft")
+    end
+
+    test "a future publish time schedules the post", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+
+      view
+      |> form("#post-form", post: %{published_at: "2099-01-01T09:30"})
+      |> render_submit()
+
+      assert Posts.get_post!(post.id).published_at == ~U[2099-01-01 09:30:00Z]
+      assert has_element?(view, "#post-status", "scheduled for 2099-01-01 09:30 UTC")
+      assert has_element?(view, "#unpublish", "cancel schedule")
+      assert has_element?(view, "#publish-now")
+    end
+  end
+
+  describe "deleting" do
+    setup :sign_in_admin
+
+    test "removes the post and its discussion, then goes home", %{conn: conn} do
+      {:ok, post} = Posts.create_post(%{"title" => "Doomed", "body" => "Body."})
+
+      {:ok, _} =
+        Blog.Discussions.create_comment(post, %{"author" => "ada", "body" => "Hi."})
+
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+      assert has_element?(view, "#delete-post[data-confirm]")
+
+      assert {:error, {:live_redirect, %{to: "/"}}} =
+               view |> element("#delete-post") |> render_click()
+
+      assert_raise Ecto.NoResultsError, fn -> Posts.get_post!(post.id) end
+    end
+
+    test "isn't offered for a new post", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/posts/new")
+      refute has_element?(view, "#delete-post")
+    end
+  end
 end
