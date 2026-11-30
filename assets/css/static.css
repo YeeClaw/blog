@@ -67,6 +67,17 @@ pre {
 }
 pre code { font-size: inherit; }
 
+/* Syntax highlighting. Lumis tags tokens with classes named after tree-sitter
+   captures (l-keyword-function, l-string-special...), so prefix selectors
+   cover each family. Most tokens stay ink; colour marks only what helps. */
+[class^="l-keyword"], [class^="l-operator"], .l-tag { color: var(--blue); }
+[class^="l-string"], .l-diff-plus { color: var(--code-string); }
+[class^="l-number"], [class^="l-constant"], [class^="l-boolean"],
+.l-string-special-symbol, .l-attribute { color: var(--code-constant); }
+[class^="l-comment"] { color: var(--code-comment); font-style: italic; }
+[class^="l-function"], .l-module, [class^="l-type"] { color: var(--head); font-weight: 600; }
+.l-diff-minus { color: var(--error); }
+
 .post-footer { display: flex; flex-direction: column; gap: 1.75rem; margin-top: 4rem; font-family: var(--font-mono); }
 .button {
   align-self: flex-start;

@@ -13,6 +13,10 @@
   --panel: #e6e4da;
   --rule: #b9bfd6;
   --error: #a3261b;
+  /* Code highlighting: few colours, each at least 4.5:1 on --panel. */
+  --code-string: #2c6620;
+  --code-constant: #9a3412;
+  --code-comment: #56607f;
 
   --font-body: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
   --font-mono: ui-monospace, Menlo, Consolas, monospace;
@@ -29,5 +33,8 @@
     --panel: #161c36;
     --rule: #2b3458;
     --error: #ff9b8a;
+    --code-string: #9fd48c;
+    --code-constant: #f2a675;
+    --code-comment: #8a94b8;
   }
 }

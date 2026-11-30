@@ -67,7 +67,28 @@ defmodule Blog.MixProject do
       {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
       {:mdex, "~> 0.14.4"},
-      {:hammer, "~> 7.6"}
+      {:hammer, "~> 7.6"},
+      # Tree-sitter parsers for code block highlighting (see Blog.Markdown). A
+      # language with no parser here renders as plain, unhighlighted code.
+      {:lumis_wasm_elixir, "~> 0.26"},
+      {:lumis_wasm_heex, "~> 0.26"},
+      {:lumis_wasm_eex, "~> 0.26"},
+      {:lumis_wasm_iex, "~> 0.26"},
+      {:lumis_wasm_erlang, "~> 0.26"},
+      {:lumis_wasm_bash, "~> 0.26"},
+      {:lumis_wasm_json, "~> 0.26"},
+      {:lumis_wasm_javascript, "~> 0.26"},
+      {:lumis_wasm_typescript, "~> 0.26"},
+      {:lumis_wasm_css, "~> 0.26"},
+      {:lumis_wasm_html, "~> 0.26"},
+      {:lumis_wasm_sql, "~> 0.26"},
+      {:lumis_wasm_diff, "~> 0.26"},
+      {:lumis_wasm_yaml, "~> 0.26"},
+      {:lumis_wasm_toml, "~> 0.26"},
+      {:lumis_wasm_dockerfile, "~> 0.26"},
+      {:lumis_wasm_python, "~> 0.26"},
+      {:lumis_wasm_rust, "~> 0.26"},
+      {:lumis_wasm_markdown, "~> 0.26"}
     ]
   end
 
