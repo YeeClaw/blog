@@ -24,6 +24,32 @@ Or run inside IEx for interactive debugging:
 iex -S mix phx.server
 ```
 
+To try admin pages locally without Authentik, open
+`/dev/sign-in-as/<name>?admin=true`. That route only exists in development.
+
+## Deploying
+
+The blog ships as a container: a Phoenix release on Debian, with the SQLite
+database on a volume at `/data`. Migrations run when the container starts.
+
+```sh
+cp deploy/blog.env.example deploy/blog.env   # fill it in; it's git-ignored
+docker compose -f deploy/compose.yaml up -d --build
+```
+
+The example Compose file publishes port 4000 on `127.0.0.1` only, for a
+reverse proxy on the same host to terminate TLS in front of it. Behind a
+proxy, keep `CLIENT_IP_HEADER` set so rate limits see each reader's address.
+Sign-in goes through Authentik over OpenID Connect; `deploy/blog.env.example`
+lists the settings, and the provider to create in Authentik.
+
+Back up the database by copying it out of the volume while the blog runs:
+
+```sh
+docker compose -f deploy/compose.yaml exec blog \
+  sqlite3 /data/blog.db ".backup /data/backup.db"
+```
+
 ## Project Structure
 
 ```

@@ -19,15 +19,25 @@ import Config
 # Sign-in through Authentik (or any OpenID Connect provider). Without
 # OIDC_ISSUER, sign-in is switched off and the blog is read-only for
 # everyone but anonymous commenters. See BlogWeb.AuthController.
+#
+# An env file (Compose, systemd) sets an empty value rather than leaving a
+# variable out, so empty counts as unset throughout.
+env = fn name ->
+  case System.get_env(name) do
+    value when value in [nil, ""] -> nil
+    value -> value
+  end
+end
+
 config :blog, :oidc,
-  issuer: System.get_env("OIDC_ISSUER"),
-  client_id: System.get_env("OIDC_CLIENT_ID"),
-  client_secret: System.get_env("OIDC_CLIENT_SECRET"),
-  admin_group: System.get_env("OIDC_ADMIN_GROUP", "blog-admins")
+  issuer: env.("OIDC_ISSUER"),
+  client_id: env.("OIDC_CLIENT_ID"),
+  client_secret: env.("OIDC_CLIENT_SECRET"),
+  admin_group: env.("OIDC_ADMIN_GROUP") || "blog-admins"
 
 # Names anonymous commenters can't use even before their owner first signs
 # in, comma separated, such as RESERVED_USERNAMES=austin,coltco.
-if names = System.get_env("RESERVED_USERNAMES") do
+if names = env.("RESERVED_USERNAMES") do
   config :blog,
          :reserved_usernames,
          names |> String.split(",", trim: true) |> Enum.map(&String.trim/1)
@@ -36,7 +46,7 @@ end
 # Behind a reverse proxy, name the header it puts the reader's IP in (for
 # example x-forwarded-for), so rate limits count each reader rather than the
 # proxy. See BlogWeb.ClientIP.
-if header = System.get_env("CLIENT_IP_HEADER") do
+if header = env.("CLIENT_IP_HEADER") do
   config :blog, :client_ip_header, String.downcase(header)
 end
 
