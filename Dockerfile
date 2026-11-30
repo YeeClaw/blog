@@ -88,9 +88,11 @@ WORKDIR "/app"
 RUN chown nobody /app
 
 # The SQLite database lives here; mount a volume so it outlives the container.
-RUN mkdir /data && chown nobody /data
-VOLUME /data
-ENV DATABASE_PATH=/data/blog.db
+# Not /data: CI builds with Kaniko, whose own container has a /data mount,
+# and Kaniko leaves its container's mounts out of the image it builds.
+RUN mkdir -p /var/lib/blog && chown nobody /var/lib/blog
+VOLUME /var/lib/blog
+ENV DATABASE_PATH=/var/lib/blog/blog.db
 
 # set runner ENV
 ENV MIX_ENV="prod"
