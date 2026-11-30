@@ -28,18 +28,37 @@ defmodule Blog.Discussions.Comment do
     timestamps()
   end
 
+  @default_author "anonymous"
+
+  @doc "The name a comment shows when its writer leaves the name blank."
+  @spec default_author() :: String.t()
+  def default_author, do: @default_author
+
   @doc """
-  A comment from someone who isn't signed in: they type the name it shows.
+  A comment from someone who isn't signed in. The name is optional: left
+  blank, the comment is posted as "anonymous".
   """
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(%Comment{} = comment, attrs) do
     comment
     |> cast(attrs, [:author, :body])
     |> update_change(:author, &String.trim/1)
-    |> validate_required([:author, :body])
+    |> validate_required([:body])
     |> validate_length(:author, max: 50)
     |> validate_length(:body, max: 3000)
     |> assoc_constraint(:post)
+  end
+
+  @doc """
+  Fills in `default_author/0` when no name was given. Applied just before
+  saving, so a blank form field stays blank rather than reading "anonymous".
+  """
+  @spec put_default_author(Ecto.Changeset.t()) :: Ecto.Changeset.t()
+  def put_default_author(changeset) do
+    case get_field(changeset, :author) do
+      blank when blank in [nil, ""] -> put_change(changeset, :author, @default_author)
+      _ -> changeset
+    end
   end
 
   @doc """

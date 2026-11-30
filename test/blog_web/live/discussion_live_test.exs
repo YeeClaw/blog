@@ -409,11 +409,55 @@ defmodule BlogWeb.DiscussionLiveTest do
   end
 
   describe "accounts" do
-    test "anonymous readers get a name field and a sign-in link", %{conn: conn, post: post} do
+    test "anonymous readers get an optional name and no sign-in prompt", %{
+      conn: conn,
+      post: post
+    } do
       {:ok, view, _html} = live(conn, discuss_path(post))
 
       assert has_element?(view, "#comment-identity #comment_author")
-      assert has_element?(view, "#comment-identity-sign-in[href*='/auth/sign-in']")
+      assert has_element?(view, "#comment-posting-as", "posting as anonymous")
+      refute has_element?(view, "a[href*='/auth/sign-in']")
+    end
+
+    test "the note follows the name as it's typed", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      view |> form("#comment-form", comment: %{author: " ada ", body: ""}) |> render_change()
+      assert has_element?(view, "#comment-posting-as", "posting as ada")
+    end
+
+    test "a blank name posts as anonymous", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      view |> form("#comment-form", comment: %{author: "", body: "Drive-by."}) |> render_submit()
+
+      assert [%{author: "anonymous", user_id: nil}] = Discussions.list_comments(post)
+    end
+
+    test "replies show who they'll post as", %{conn: conn, post: post} do
+      {:ok, root} = Discussions.create_comment(post, %{"author" => "ada", "body" => "Top."})
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      view |> element("#reply-to-#{root.id}") |> render_click()
+      assert has_element?(view, "#reply-posting-as-#{root.id}", "posting as anonymous")
+
+      view |> form("#reply-form-#{root.id}", reply: %{author: "river"}) |> render_change()
+      assert has_element?(view, "#reply-posting-as-#{root.id}", "posting as river")
+    end
+
+    test "a member called anonymous doesn't take the name from everyone", %{
+      conn: conn,
+      post: post
+    } do
+      user_fixture(username: "anonymous")
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      view
+      |> form("#comment-form", comment: %{author: "", body: "Still works."})
+      |> render_submit()
+
+      assert [%{author: "anonymous", user_id: nil}] = Discussions.list_comments(post)
     end
 
     test "anonymous readers can't post as a registered user", %{conn: conn, post: post} do
@@ -441,8 +485,8 @@ defmodule BlogWeb.DiscussionLiveTest do
       {:ok, view, _html} = live(sign_in(conn, user), discuss_path(post))
 
       refute has_element?(view, "#comment_author")
-      assert has_element?(view, "#comment-identity", "~austin")
-      assert has_element?(view, "#comment-identity-sign-out")
+      assert has_element?(view, "#comment-posting-as", "posting as ~austin")
+      assert has_element?(view, "#comment-posting-as-sign-out")
 
       view |> form("#comment-form", comment: %{body: "Hello from me."}) |> render_submit()
 

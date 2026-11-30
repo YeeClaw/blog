@@ -119,7 +119,8 @@ defmodule Blog.Discussions do
     do: Repo.insert(changeset)
 
   defp insert_limited(changeset, action, key) do
-    with :ok <- check_rate(action, key), do: Repo.insert(changeset)
+    with :ok <- check_rate(action, key),
+         do: changeset |> Comment.put_default_author() |> Repo.insert()
   end
 
   @limits %{
@@ -298,7 +299,8 @@ defmodule Blog.Discussions do
     comment
     |> Comment.changeset(attrs)
     |> Ecto.Changeset.validate_change(:author, fn :author, name ->
-      if Accounts.name_reserved?(name),
+      # "anonymous" is everyone's: a member can't claim it from the others.
+      if name != Comment.default_author() and Accounts.name_reserved?(name),
         do: [author: "belongs to a coltco account. sign in to use it"],
         else: []
     end)

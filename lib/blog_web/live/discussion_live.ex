@@ -81,8 +81,7 @@ defmodule BlogWeb.DiscussionLive do
             page_title: "Discussion: #{post.title}",
             meta_description:
               "Reader discussion of “#{post.title}”. " <> PostHTML.excerpt(post.body),
-            canonical_url: url(~p"/posts/#{post.slug}/discuss"),
-            return_to: ~p"/posts/#{post.slug}/discuss"
+            canonical_url: url(~p"/posts/#{post.slug}/discuss")
           )
           |> stream(:comments, threads, reset: true)
 
@@ -98,8 +97,7 @@ defmodule BlogWeb.DiscussionLive do
             focus_parent: parent,
             page_title: "Thread from #{focus.comment.author}: #{post.title}",
             meta_description: String.slice(focus.comment.body, 0, 155),
-            canonical_url: url(~p"/posts/#{post.slug}/discuss/#{focus.id}"),
-            return_to: ~p"/posts/#{post.slug}/discuss/#{focus.id}"
+            canonical_url: url(~p"/posts/#{post.slug}/discuss/#{focus.id}")
           )
           |> stream(:comments, [focus], reset: true)
       end
@@ -216,7 +214,6 @@ defmodule BlogWeb.DiscussionLive do
               replying_to: @replying_to,
               reply_form: @reply_form,
               current_user: @current_user,
-              return_to: @return_to,
               slug: @post.slug
             }
           }
@@ -239,7 +236,6 @@ defmodule BlogWeb.DiscussionLive do
             id="comment-identity"
             user={@current_user}
             field={@form[:author]}
-            return_to={@return_to}
           />
           <div class="relative">
             <span
@@ -262,6 +258,7 @@ defmodule BlogWeb.DiscussionLive do
           >
             -&gt; post comment
           </.button>
+          <.posting_as id="comment-posting-as" user={@current_user} field={@form[:author]} />
         </.form>
       </section>
     </Layouts.app>
@@ -348,6 +345,7 @@ defmodule BlogWeb.DiscussionLive do
             :if={@ctx.replying_to == @thread.id}
             for={@ctx.reply_form}
             id={"reply-form-#{@thread.id}"}
+            phx-change="validate_reply"
             phx-submit="save_reply"
             class="mt-3"
           >
@@ -356,7 +354,6 @@ defmodule BlogWeb.DiscussionLive do
               id={"reply-identity-#{@thread.id}"}
               user={@ctx.current_user}
               field={@ctx.reply_form[:author]}
-              return_to={@ctx.return_to}
             />
             <.input
               field={@ctx.reply_form[:body]}
@@ -383,6 +380,11 @@ defmodule BlogWeb.DiscussionLive do
                 cancel
               </button>
             </div>
+            <.posting_as
+              id={"reply-posting-as-#{@thread.id}"}
+              user={@ctx.current_user}
+              field={@ctx.reply_form[:author]}
+            />
           </.form>
         </div>
       </article>
@@ -416,29 +418,53 @@ defmodule BlogWeb.DiscussionLive do
   attr :id, :string, required: true
   attr :user, :any, required: true, doc: "the signed-in user, or nil"
   attr :field, Phoenix.HTML.FormField, required: true, doc: "the author field"
-  attr :return_to, :string, required: true
 
-  # Who a comment will be posted as: the signed-in user, or a name field with
-  # a way to sign in instead.
+  # Who a comment will be posted as, in a quiet note under the form's fields.
+  # Sign-in isn't advertised: members go to /auth/sign-in themselves.
   defp commenter(%{user: nil} = assigns) do
     ~H"""
     <div id={@id}>
-      <.input field={@field} type="text" label="name" autocomplete="nickname" maxlength="50" />
-      <p class="-mt-1 mb-4 font-mono text-[0.8125rem] text-muted">
-        have a coltco account?
-        <.link href={~p"/auth/sign-in?#{[state: @return_to]}"} id={"#{@id}-sign-in"}>sign in</.link>
-      </p>
+      <.input
+        field={@field}
+        type="text"
+        label="name (optional)"
+        autocomplete="nickname"
+        maxlength="50"
+      />
     </div>
     """
   end
 
   defp commenter(assigns) do
     ~H"""
-    <p id={@id} class="mb-4 font-mono text-[0.8125rem] text-muted">
-      commenting as <span class="font-bold text-accent">~{@user.username}</span>
-      · <.link href={~p"/auth/sign-out"} method="delete" id={"#{@id}-sign-out"}>sign out</.link>
+    <div id={@id} hidden></div>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :user, :any, required: true
+  attr :field, Phoenix.HTML.FormField, required: true
+
+  defp posting_as(assigns) do
+    assigns = assign(assigns, name: display_name(assigns.field.value))
+
+    ~H"""
+    <p id={@id} class="m-0 mt-2 font-mono text-xs text-muted">
+      <%= if @user do %>
+        posting as <span class="text-accent">~{@user.username}</span>
+        · <.link href={~p"/auth/sign-out"} method="delete" id={"#{@id}-sign-out"}>sign out</.link>
+      <% else %>
+        posting as {@name}
+      <% end %>
     </p>
     """
+  end
+
+  defp display_name(value) do
+    case value && String.trim(value) do
+      blank when blank in [nil, ""] -> Comment.default_author()
+      name -> name
+    end
   end
 
   attr :counts, :list, required: true
@@ -536,6 +562,14 @@ defmodule BlogWeb.DiscussionLive do
     # The form renders inside a streamed thread, so both the thread that had
     # the form and the one that gets it must be re-inserted.
     {:noreply, refresh_threads(socket, [previous, socket.assigns.replying_to])}
+  end
+
+  # Keeps the "posting as" note under a reply in step with the name typed.
+  def handle_event("validate_reply", %{"parent_id" => parent_id, "reply" => params}, socket) do
+    {:noreply,
+     socket
+     |> assign_reply_form(comment_changeset(socket, params))
+     |> refresh_threads([String.to_integer(parent_id)])}
   end
 
   def handle_event("cancel_reply", _params, socket) do
