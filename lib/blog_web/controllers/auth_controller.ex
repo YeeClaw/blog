@@ -93,6 +93,12 @@ defmodule BlogWeb.AuthController do
     |> redirect(to: ~p"/")
   end
 
+  # The header's signout/ link lands here: a page with a button that sends
+  # the DELETE, since static pages can't send one themselves.
+  def confirm_sign_out(conn, _params) do
+    render(conn, :sign_out, page_title: "Sign out")
+  end
+
   def sign_out(conn, _params) do
     conn
     |> UserAuth.sign_out()

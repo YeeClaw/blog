@@ -54,6 +54,7 @@ defmodule BlogWeb.Router do
 
     get "/auth/sign-in", AuthController, :sign_in
     get "/auth/callback", AuthController, :callback
+    get "/auth/sign-out", AuthController, :confirm_sign_out
     delete "/auth/sign-out", AuthController, :sign_out
   end
 

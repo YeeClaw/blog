@@ -1,0 +1,18 @@
+/* The header's quiet account links, shared by the static pages (inlined) and
+   app.css. Muted and smaller than the nav, set off by a dashed divider: there
+   for members without inviting anyone to sign up. */
+.site-nav { align-items: center; }
+.nav-divider { width: 0; height: 1rem; border-left: 1px dashed var(--rule); }
+.nav-quiet {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+.nav-quiet:hover { color: var(--blue); text-decoration: underline; }
+.nav-member { font-size: 0.8125rem; color: var(--muted); }
+.nav-member span { color: var(--blue); }
+/* Phones drop the name so the header stays on one line. */
+@media (max-width: 40rem) { .nav-member { display: none; } }

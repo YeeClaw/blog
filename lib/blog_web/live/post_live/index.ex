@@ -25,7 +25,7 @@ defmodule BlogWeb.PostLive.Index do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} nav={:posts}>
+    <Layouts.app flash={@flash} nav={:posts} current_user={@current_user} current_path={@current_path}>
       <div class="mb-5 flex flex-wrap items-baseline justify-between gap-4">
         <h1 class="m-0 font-mono text-[1.625rem] leading-tight font-bold tracking-tight text-head sm:text-[2.125rem]">
           posts/

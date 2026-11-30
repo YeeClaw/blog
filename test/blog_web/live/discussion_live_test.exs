@@ -417,7 +417,7 @@ defmodule BlogWeb.DiscussionLiveTest do
 
       assert has_element?(view, "#comment-identity #comment_author")
       assert has_element?(view, "#comment-posting-as", "posting as anonymous")
-      refute has_element?(view, "a[href*='/auth/sign-in']")
+      refute has_element?(view, "#comment-form a[href*='/auth/sign-in']")
     end
 
     test "the note follows the name as it's typed", %{conn: conn, post: post} do

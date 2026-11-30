@@ -116,7 +116,7 @@ defmodule BlogWeb.DiscussionLive do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} current_user={@current_user} current_path={@current_path}>
       <a
         :if={@live_action == :index}
         id="back-to-post"

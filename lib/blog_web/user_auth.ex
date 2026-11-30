@@ -73,7 +73,13 @@ defmodule BlogWeb.UserAuth do
   end
 
   defp mount_current_user(socket, session) do
-    Phoenix.Component.assign_new(socket, :current_user, fn -> user_from_session(session) end)
+    socket
+    |> Phoenix.Component.assign_new(:current_user, fn -> user_from_session(session) end)
+    |> Phoenix.Component.assign(:current_path, "/")
+    # Kept current so the header's signin/ link returns to this page.
+    |> Phoenix.LiveView.attach_hook(:current_path, :handle_params, fn _params, uri, socket ->
+      {:cont, Phoenix.Component.assign(socket, :current_path, URI.parse(uri).path)}
+    end)
   end
 
   defp user_from_session(%{"user_id" => id, "signed_in_at" => at}) when is_integer(at) do

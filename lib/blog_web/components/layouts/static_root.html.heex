@@ -26,6 +26,7 @@
         <nav class="site-nav" aria-label="Site">
           <a href={~p"/"} aria-current={assigns[:nav] == :posts && "page"}>posts/</a>
           <a href={~p"/about"} aria-current={assigns[:nav] == :about && "page"}>about/</a>
+          <.account_nav current_user={assigns[:current_user]} return_to={@conn.request_path} />
         </nav>
       </div>
     </header>
