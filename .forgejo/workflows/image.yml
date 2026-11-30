@@ -25,7 +25,7 @@ env:
 jobs:
   image:
     name: image
-    runs-on: alpine
+    runs-on: node-alpine
     container:
       image: gcr.io/kaniko-project/executor:debug
     steps:
