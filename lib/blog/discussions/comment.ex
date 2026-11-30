@@ -9,6 +9,7 @@ defmodule Blog.Discussions.Comment do
           id: integer() | nil,
           post: Post.t() | Ecto.Association.NotLoaded.t() | nil,
           post_id: integer() | nil,
+          parent_id: integer() | nil,
           author: String.t() | nil,
           body: String.t() | nil,
           inserted_at: NaiveDateTime.t() | nil,
@@ -17,6 +18,7 @@ defmodule Blog.Discussions.Comment do
 
   schema "comments" do
     belongs_to :post, Post
+    belongs_to :parent, Comment
     field :author, :string
     field :body, :string
 
