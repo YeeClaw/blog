@@ -10,6 +10,12 @@ defmodule BlogWeb.PostLive.IndexTest do
     %{post: post}
   end
 
+  test "the home page is the posts list", %{conn: conn, post: post} do
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    assert has_element?(view, "#posts a[href='/posts/#{post.slug}']")
+  end
+
   test "new post link navigates to the editor", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/posts")
 

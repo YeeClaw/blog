@@ -25,8 +25,8 @@ defmodule BlogWeb.Router do
   scope "/", BlogWeb do
     pipe_through :browser
 
-    get "/", PageController, :home
-
+    # The posts list is the home page; "/posts" stays as an alias for old links.
+    live "/", PostLive.Index, :index
     live "/posts", PostLive.Index, :index
     live "/posts/new", PostLive.Editor, :new
     live "/posts/:id/edit", PostLive.Editor, :edit
