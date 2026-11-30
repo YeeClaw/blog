@@ -35,6 +35,13 @@ config :blog, :oidc,
   client_secret: env.("OIDC_CLIENT_SECRET"),
   admin_group: env.("OIDC_ADMIN_GROUP") || "blog-admins"
 
+# Page views go to a self-hosted Plausible through its Events API, sent from
+# the server so pages stay free of JavaScript. Both unset (or empty) turns
+# analytics off. See Blog.Analytics.
+config :blog, Blog.Analytics,
+  url: env.("PLAUSIBLE_URL"),
+  domain: env.("PLAUSIBLE_DOMAIN")
+
 # Names anonymous commenters can't use even before their owner first signs
 # in, comma separated, such as RESERVED_USERNAMES=austin,coltco.
 if names = env.("RESERVED_USERNAMES") do

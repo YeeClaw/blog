@@ -1,6 +1,6 @@
 defmodule BlogWeb.ClientIP do
   @moduledoc """
-  Finds the IP address of the reader behind a LiveView socket.
+  Finds the IP address of the reader behind a LiveView socket or request.
 
   By default this is the address of the connection itself. Behind a reverse
   proxy that address is the proxy's, the same for every reader, so set
@@ -22,6 +22,15 @@ defmodule BlogWeb.ClientIP do
   def from_socket(socket) do
     from_header(get_connect_info(socket, :x_headers)) ||
       from_peer(get_connect_info(socket, :peer_data))
+  end
+
+  @doc """
+  The reader's IP for a plain HTTP request, by the same rules as
+  `from_socket/1`: the configured proxy header if set, else the connection.
+  """
+  @spec from_conn(Plug.Conn.t()) :: String.t() | nil
+  def from_conn(%Plug.Conn{} = conn) do
+    from_header(conn.req_headers) || from_peer(%{address: conn.remote_ip})
   end
 
   defp from_header(headers) when is_list(headers) do
