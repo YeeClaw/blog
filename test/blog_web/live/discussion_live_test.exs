@@ -6,11 +6,23 @@ defmodule BlogWeb.DiscussionLiveTest do
   alias Blog.Discussions
   alias Blog.Posts
 
-  setup do
+  setup %{conn: conn} do
     {:ok, post} =
       Posts.create_post(%{"title" => "Pattern Matching", "body" => "The match operator."})
 
-    %{post: post}
+    # Rate limits count per IP and outlive each test, so every test here
+    # posts from its own address, as a different reader would.
+    %{post: post, conn: Plug.Test.put_peer_data(conn, peer())}
+  end
+
+  defp peer do
+    n = System.unique_integer([:positive])
+
+    %{
+      address: {10, rem(div(n, 65_536), 256), rem(div(n, 256), 256), rem(n, 256)},
+      port: 1,
+      ssl_cert: nil
+    }
   end
 
   defp discuss_path(post), do: ~p"/posts/#{post.slug}/discuss"
@@ -301,6 +313,21 @@ defmodule BlogWeb.DiscussionLiveTest do
   end
 
   describe "rate limits" do
+    test "mistakes don't use up the budget", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      for _ <- 1..5 do
+        view |> form("#comment-form", comment: %{author: "", body: ""}) |> render_submit()
+      end
+
+      view
+      |> form("#comment-form", comment: %{author: "ada", body: "Fixed it."})
+      |> render_submit()
+
+      assert [%{body: "Fixed it."}] = Discussions.list_comments(post)
+      refute has_element?(view, "#flash-error")
+    end
+
     test "stops a sixth comment in a minute", %{conn: conn, post: post} do
       {:ok, view, _html} = live(conn, discuss_path(post))
 

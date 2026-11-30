@@ -52,8 +52,11 @@ defmodule BlogWeb.DiscussionLive do
        post: post,
        reactor_id: reactor_id,
        # Rate limits count per IP, falling back to the browser's id when the
-       # IP is unknown. Connect info only exists while connected.
-       client_key: (connected?(socket) && BlogWeb.ClientIP.from_socket(socket)) || reactor_id,
+       # IP is unknown, and to one shared key if both are, since a nil key
+       # would mean no limit. Connect info only exists while connected.
+       rate_key:
+         (connected?(socket) && BlogWeb.ClientIP.from_socket(socket)) || reactor_id ||
+           "unknown",
        reactions: Discussions.reaction_counts(post, reactor_id),
        replying_to: nil,
        body_length: 0,
@@ -474,23 +477,25 @@ defmodule BlogWeb.DiscussionLive do
   end
 
   def handle_event("save", %{"comment" => params}, socket) do
-    with :ok <- throttle(socket, :comment),
-         {:ok, _comment} <- Discussions.create_comment(socket.assigns.post, params) do
-      # The new comment reaches this page, like every other open one, through
-      # the PubSub broadcast handled in handle_info/2.
-      {:noreply,
-       socket
-       |> assign(body_length: 0)
-       |> assign_form(Discussions.change_comment(%Comment{}))}
-    else
+    case Discussions.create_comment(socket.assigns.post, params,
+           rate_key: socket.assigns.rate_key
+         ) do
+      {:ok, _comment} ->
+        # The new comment reaches this page, like every other open one, through
+        # the PubSub broadcast handled in handle_info/2.
+        {:noreply,
+         socket
+         |> assign(body_length: 0)
+         |> assign_form(Discussions.change_comment(%Comment{}))}
+
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign_form(socket, changeset)}
 
-      {:error, message} ->
+      {:error, {:rate_limited, retry_ms}} ->
         # Keep what the reader wrote so they can post it once allowed.
         {:noreply,
          socket
-         |> put_flash(:error, message)
+         |> put_flash(:error, slow_down(:comment, retry_ms))
          |> assign_form(Discussions.change_comment(%Comment{}, params))}
     end
   end
@@ -517,24 +522,24 @@ defmodule BlogWeb.DiscussionLive do
     post = socket.assigns.post
     parent = Discussions.get_comment!(parent_id)
 
-    with :ok <- throttle(socket, :comment),
-         {:ok, _reply} <- Discussions.create_reply(post, parent, params) do
-      # handle_info/2 re-inserts the thread with the new reply in it.
-      {:noreply,
-       socket
-       |> assign(replying_to: nil)
-       |> assign_reply_form(Discussions.change_comment(%Comment{}))}
-    else
+    case Discussions.create_reply(post, parent, params, rate_key: socket.assigns.rate_key) do
+      {:ok, _reply} ->
+        # handle_info/2 re-inserts the thread with the new reply in it.
+        {:noreply,
+         socket
+         |> assign(replying_to: nil)
+         |> assign_reply_form(Discussions.change_comment(%Comment{}))}
+
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply,
          socket
          |> assign_reply_form(changeset)
          |> refresh_threads([parent.id])}
 
-      {:error, message} ->
+      {:error, {:rate_limited, retry_ms}} ->
         {:noreply,
          socket
-         |> put_flash(:error, message)
+         |> put_flash(:error, slow_down(:comment, retry_ms))
          |> assign_reply_form(Discussions.change_comment(%Comment{}, params))
          |> refresh_threads([parent.id])}
     end
@@ -546,13 +551,18 @@ defmodule BlogWeb.DiscussionLive do
     with true <- is_binary(reactor_id),
          {:ok, kind} <- Map.fetch(@kinds_by_name, kind),
          {:ok, target} <- reaction_target(post, target),
-         :ok <- throttle(socket, :reaction) do
-      # The new counts arrive through the broadcast, like everyone else's.
-      {:ok, _} = Discussions.toggle_reaction(target, reactor_id, kind)
+         # The new counts arrive through the broadcast, like everyone else's.
+         {:ok, _} <-
+           Discussions.toggle_reaction(target, reactor_id, kind,
+             rate_key: socket.assigns.rate_key
+           ) do
       {:noreply, socket}
     else
-      {:error, message} -> {:noreply, put_flash(socket, :error, message)}
-      _ -> {:noreply, socket}
+      {:error, {:rate_limited, retry_ms}} ->
+        {:noreply, put_flash(socket, :error, slow_down(:reaction, retry_ms))}
+
+      _ ->
+        {:noreply, socket}
     end
   end
 
@@ -572,12 +582,13 @@ defmodule BlogWeb.DiscussionLive do
     {:noreply, if(comment_id, do: refresh_threads(socket, [comment_id]), else: socket)}
   end
 
-  defp throttle(socket, action) do
-    case socket.assigns.client_key do
-      nil -> {:error, "something went wrong. reload the page and try again."}
-      key -> BlogWeb.Throttle.check(action, key)
-    end
-  end
+  defp slow_down(:comment, ms), do: "slow down: you can comment again #{wait(ms)}."
+  defp slow_down(:reaction, ms), do: "slow down: you can react again #{wait(ms)}."
+
+  @minute :timer.minutes(1)
+
+  defp wait(ms) when ms <= @minute, do: "in #{max(div(ms, 1000), 1)} seconds"
+  defp wait(ms), do: "in #{div(ms + @minute - 1, @minute)} minutes"
 
   defp reaction_target(post, "post"), do: {:ok, post}
 

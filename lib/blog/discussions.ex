@@ -18,6 +18,11 @@ defmodule Blog.Discussions do
         }
 
   @typedoc """
+  A refused action, with the milliseconds until the reader may try again.
+  """
+  @type rate_limited :: {:rate_limited, non_neg_integer()}
+
+  @typedoc """
   Reactions on one post or comment: each kind used at least once, with its
   count and whether the given reader is one of them.
   """
@@ -64,26 +69,69 @@ defmodule Blog.Discussions do
     Repo.all(query)
   end
 
-  @spec create_comment(Post.t(), map()) :: {:ok, Comment.t()} | {:error, Ecto.Changeset.t()}
-  def create_comment(%Post{} = post, attrs) do
+  @doc """
+  Creates a top-level comment on `post`.
+
+  ## Options
+
+    * `:rate_key` - who is commenting (a reader's IP, say). When given, the
+      comment counts against that key's limits, and once they are used up
+      this returns `{:error, {:rate_limited, retry_after_ms}}`. Only a valid
+      comment counts. Leave it out for trusted callers such as seeds.
+  """
+  @spec create_comment(Post.t(), map(), keyword()) ::
+          {:ok, Comment.t()} | {:error, Ecto.Changeset.t() | rate_limited()}
+  def create_comment(%Post{} = post, attrs, opts \\ []) do
     Ecto.build_assoc(post, :comments)
     |> Comment.changeset(attrs)
-    |> Repo.insert()
+    |> insert_limited(:comment, opts[:rate_key])
     |> broadcast()
   end
 
   @doc """
   Creates a reply to `parent`, which must be a comment on `post`.
   """
-  @spec create_reply(Post.t(), Comment.t(), map()) ::
-          {:ok, Comment.t()} | {:error, Ecto.Changeset.t()}
-  def create_reply(%Post{id: post_id} = post, %Comment{post_id: post_id} = parent, attrs) do
+  @spec create_reply(Post.t(), Comment.t(), map(), keyword()) ::
+          {:ok, Comment.t()} | {:error, Ecto.Changeset.t() | rate_limited()}
+  def create_reply(
+        %Post{id: post_id} = post,
+        %Comment{post_id: post_id} = parent,
+        attrs,
+        opts \\ []
+      ) do
     # parent_id is set here, never cast, so a reader can't attach a reply to a
     # comment on another post.
     %Comment{post_id: post.id, parent_id: parent.id}
     |> Comment.changeset(attrs)
-    |> Repo.insert()
+    |> insert_limited(:comment, opts[:rate_key])
     |> broadcast()
+  end
+
+  # Validates before counting, so a typo or a blank field doesn't use up the
+  # reader's budget.
+  defp insert_limited(%Ecto.Changeset{valid?: false} = changeset, _action, _key),
+    do: Repo.insert(changeset)
+
+  defp insert_limited(changeset, action, key) do
+    with :ok <- check_rate(action, key), do: Repo.insert(changeset)
+  end
+
+  @limits %{
+    # Comments and replies share one budget.
+    comment: [{5, :timer.minutes(1)}, {20, :timer.hours(1)}],
+    # Toggling is cheap and readers change their minds, so this one is larger.
+    reaction: [{30, :timer.minutes(1)}]
+  }
+
+  defp check_rate(_action, nil), do: :ok
+
+  defp check_rate(action, key) do
+    Enum.reduce_while(@limits[action], :ok, fn {limit, scale}, :ok ->
+      case Blog.RateLimiter.hit({action, key, scale}, scale, limit) do
+        {:allow, _count} -> {:cont, :ok}
+        {:deny, retry_ms} -> {:halt, {:error, {:rate_limited, retry_ms}}}
+      end
+    end)
   end
 
   @doc """
@@ -136,12 +184,19 @@ defmodule Blog.Discussions do
   on it), or removes it if they already reacted that way.
 
   Returns `{:ok, {:added | :removed, post_id, comment_id}}`, where
-  `comment_id` is `nil` for a reaction on the post.
+  `comment_id` is `nil` for a reaction on the post. Takes the same
+  `:rate_key` option as `create_comment/3`.
   """
-  @spec toggle_reaction(Post.t() | Comment.t(), String.t(), Reaction.kind()) ::
-          {:ok, {:added | :removed, integer(), integer() | nil}}
-  def toggle_reaction(target, reactor_id, kind)
+  @spec toggle_reaction(Post.t() | Comment.t(), String.t(), Reaction.kind(), keyword()) ::
+          {:ok, {:added | :removed, integer(), integer() | nil}} | {:error, rate_limited()}
+  def toggle_reaction(target, reactor_id, kind, opts \\ [])
       when kind in [:thumbs_up, :idea, :heart, :laugh, :confused] do
+    with :ok <- check_rate(:reaction, opts[:rate_key]) do
+      do_toggle_reaction(target, reactor_id, kind)
+    end
+  end
+
+  defp do_toggle_reaction(target, reactor_id, kind) do
     {post_id, comment_id} =
       case target do
         %Post{id: id} -> {id, nil}
