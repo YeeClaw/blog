@@ -8,12 +8,10 @@ defmodule BlogWeb.CoreComponents do
   with doc strings and declarative assigns. You may customize and style
   them in any way you want, based on your application growth and needs.
 
-  The foundation for styling is Tailwind CSS, a utility-first CSS framework,
-  augmented with daisyUI, a Tailwind CSS plugin that provides UI components
-  and themes. Here are useful references:
-
-    * [daisyUI](https://daisyui.com/docs/intro/) - a good place to get
-      started and see the available components.
+  The foundation for styling is Tailwind CSS, a utility-first CSS framework.
+  Colours come from the Raw Ink tokens in `assets/css/theme.css`, exposed as
+  utilities such as `bg-paper`, `text-ink` and `border-accent`. Here are
+  useful references:
 
     * [Tailwind CSS](https://tailwindcss.com) - the foundational framework
       we build on. You will use it for layout, sizing, flexbox, grid, and
@@ -56,23 +54,24 @@ defmodule BlogWeb.CoreComponents do
       id={@id}
       phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
       role="alert"
-      class="toast toast-top toast-end z-50"
+      class="fixed inset-x-4 bottom-4 z-50 sm:inset-x-auto sm:top-4 sm:right-4 sm:bottom-auto"
       {@rest}
     >
       <div class={[
-        "alert w-80 sm:w-96 max-w-80 sm:max-w-96 text-wrap",
-        @kind == :info && "alert-info",
-        @kind == :error && "alert-error"
+        "flex w-full items-start gap-3 bg-ink px-4 py-3 font-mono text-sm text-paper sm:w-96",
+        @kind == :error && "bg-error"
       ]}>
-        <.icon :if={@kind == :info} name="hero-information-circle" class="size-5 shrink-0" />
-        <.icon :if={@kind == :error} name="hero-exclamation-circle" class="size-5 shrink-0" />
-        <div>
-          <p :if={@title} class="font-semibold">{@title}</p>
+        <span aria-hidden="true" class="font-bold">{if @kind == :error, do: "!", else: ">"}</span>
+        <div class="flex-1">
+          <p :if={@title} class="font-bold">{@title}</p>
           <p>{msg}</p>
         </div>
-        <div class="flex-1" />
-        <button type="button" class="group self-start cursor-pointer" aria-label={gettext("close")}>
-          <.icon name="hero-x-mark" class="size-5 opacity-40 group-hover:opacity-70" />
+        <button
+          type="button"
+          class="-m-2 inline-flex size-11 cursor-pointer items-center justify-center"
+          aria-label={gettext("close")}
+        >
+          <.icon name="hero-x-mark" class="size-5 opacity-70 hover:opacity-100" />
         </button>
       </div>
     </div>
@@ -94,11 +93,18 @@ defmodule BlogWeb.CoreComponents do
   slot :inner_block, required: true
 
   def button(%{rest: rest} = assigns) do
-    variants = %{"primary" => "btn-primary", nil => "btn-primary btn-soft"}
+    variants = %{
+      "primary" => "bg-accent text-on-accent hover:bg-ink hover:text-paper",
+      nil => "bg-panel text-accent hover:bg-ink hover:text-paper"
+    }
 
     assigns =
       assign_new(assigns, :class, fn ->
-        ["btn", Map.fetch!(variants, assigns[:variant])]
+        [
+          "inline-flex min-h-12 cursor-pointer items-center justify-center px-5 font-mono",
+          "text-[0.9375rem] font-bold no-underline phx-submit-loading:opacity-60",
+          Map.fetch!(variants, assigns[:variant])
+        ]
       end)
 
     if rest[:href] || rest[:navigate] || rest[:patch] do
@@ -181,6 +187,11 @@ defmodule BlogWeb.CoreComponents do
     include: ~w(accept autocomplete capture cols disabled form list max maxlength min minlength
                 multiple pattern placeholder readonly required rows size step)
 
+  # Inputs use 16px text: iOS Safari zooms the page into any smaller field.
+  @field_class "w-full border-0 border-b-2 border-accent bg-panel px-3 font-mono text-base text-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-accent"
+  @field_error_class "border-error"
+  @label_class "mb-1.5 block font-mono text-[0.8125rem] text-muted"
+
   def input(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
     errors = if Phoenix.Component.used_input?(field), do: field.errors, else: []
 
@@ -205,7 +216,7 @@ defmodule BlogWeb.CoreComponents do
       end)
 
     ~H"""
-    <div class="fieldset mb-2">
+    <div class="mb-5">
       <label for={@id}>
         <input
           type="hidden"
@@ -214,14 +225,14 @@ defmodule BlogWeb.CoreComponents do
           disabled={@rest[:disabled]}
           form={@rest[:form]}
         />
-        <span class="label">
+        <span class="inline-flex min-h-11 items-center gap-3 font-mono text-[0.9375rem]">
           <input
             type="checkbox"
             id={@id}
             name={@name}
             value="true"
             checked={@checked}
-            class={@class || "checkbox checkbox-sm"}
+            class={@class || "size-5 accent-accent"}
             {@rest}
           />{@label}
         </span>
@@ -233,13 +244,16 @@ defmodule BlogWeb.CoreComponents do
 
   def input(%{type: "select"} = assigns) do
     ~H"""
-    <div class="fieldset mb-2">
+    <div class="mb-5">
       <label for={@id}>
-        <span :if={@label} class="label mb-1">{@label}</span>
+        <span :if={@label} class={label_class()}>{@label}</span>
         <select
           id={@id}
           name={@name}
-          class={[@class || "w-full select", @errors != [] && (@error_class || "select-error")]}
+          class={[
+            @class || [field_class(), "min-h-12"],
+            @errors != [] && (@error_class || field_error_class())
+          ]}
           multiple={@multiple}
           {@rest}
         >
@@ -254,15 +268,15 @@ defmodule BlogWeb.CoreComponents do
 
   def input(%{type: "textarea"} = assigns) do
     ~H"""
-    <div class="fieldset mb-2">
+    <div class="mb-5">
       <label for={@id}>
-        <span :if={@label} class="label mb-1">{@label}</span>
+        <span :if={@label} class={label_class()}>{@label}</span>
         <textarea
           id={@id}
           name={@name}
           class={[
-            @class || "w-full textarea",
-            @errors != [] && (@error_class || "textarea-error")
+            @class || [field_class(), "min-h-40 py-3 leading-relaxed"],
+            @errors != [] && (@error_class || field_error_class())
           ]}
           {@rest}
         >{Phoenix.HTML.Form.normalize_value("textarea", @value)}</textarea>
@@ -275,17 +289,17 @@ defmodule BlogWeb.CoreComponents do
   # All other inputs text, datetime-local, url, password, etc. are handled here...
   def input(assigns) do
     ~H"""
-    <div class="fieldset mb-2">
+    <div class="mb-5">
       <label for={@id}>
-        <span :if={@label} class="label mb-1">{@label}</span>
+        <span :if={@label} class={label_class()}>{@label}</span>
         <input
           type={@type}
           name={@name}
           id={@id}
           value={Phoenix.HTML.Form.normalize_value(@type, @value)}
           class={[
-            @class || "w-full input",
-            @errors != [] && (@error_class || "input-error")
+            @class || [field_class(), "min-h-12"],
+            @errors != [] && (@error_class || field_error_class())
           ]}
           {@rest}
         />
@@ -298,12 +312,15 @@ defmodule BlogWeb.CoreComponents do
   # Helper used by inputs to generate form errors
   defp error(assigns) do
     ~H"""
-    <p class="mt-1.5 flex gap-2 items-center text-sm text-error">
-      <.icon name="hero-exclamation-circle" class="size-5" />
-      {render_slot(@inner_block)}
+    <p class="mt-1.5 font-mono text-[0.8125rem] text-error">
+      <span aria-hidden="true">! </span>{render_slot(@inner_block)}
     </p>
     """
   end
+
+  defp field_class, do: @field_class
+  defp field_error_class, do: @field_error_class
+  defp label_class, do: @label_class
 
   @doc """
   Renders a header with title.
@@ -314,12 +331,15 @@ defmodule BlogWeb.CoreComponents do
 
   def header(assigns) do
     ~H"""
-    <header class={[@actions != [] && "flex items-center justify-between gap-6", "pb-4"]}>
+    <header class={[
+      @actions != [] && "flex flex-wrap items-center justify-between gap-4",
+      "mb-6 border-b-2 border-dashed border-accent pb-4"
+    ]}>
       <div>
-        <h1 class="text-lg font-semibold leading-8">
+        <h1 class="m-0 font-mono text-2xl leading-tight font-bold text-head">
           {render_slot(@inner_block)}
         </h1>
-        <p :if={@subtitle != []} class="text-sm text-base-content/70">
+        <p :if={@subtitle != []} class="mt-1 font-mono text-[0.8125rem] text-muted">
           {render_slot(@subtitle)}
         </p>
       </div>
@@ -360,10 +380,15 @@ defmodule BlogWeb.CoreComponents do
       end
 
     ~H"""
-    <table class="table table-zebra">
+    <table class="w-full border-collapse text-left">
       <thead>
         <tr>
-          <th :for={col <- @col}>{col[:label]}</th>
+          <th
+            :for={col <- @col}
+            class="border-b border-dashed border-rule py-2 pr-4 font-mono text-sm"
+          >
+            {col[:label]}
+          </th>
           <th :if={@action != []}>
             <span class="sr-only">{gettext("Actions")}</span>
           </th>
@@ -374,11 +399,17 @@ defmodule BlogWeb.CoreComponents do
           <td
             :for={col <- @col}
             phx-click={@row_click && @row_click.(row)}
-            class={@row_click && "hover:cursor-pointer"}
+            class={[
+              "border-b border-dashed border-rule py-2 pr-4",
+              @row_click && "hover:cursor-pointer"
+            ]}
           >
             {render_slot(col, @row_item.(row))}
           </td>
-          <td :if={@action != []} class="w-0 font-semibold">
+          <td
+            :if={@action != []}
+            class="w-0 border-b border-dashed border-rule py-2 font-mono font-bold"
+          >
             <div class="flex gap-4">
               <%= for action <- @action do %>
                 {render_slot(action, @row_item.(row))}
@@ -407,14 +438,12 @@ defmodule BlogWeb.CoreComponents do
 
   def list(assigns) do
     ~H"""
-    <ul class="list">
-      <li :for={item <- @item} class="list-row">
-        <div class="list-col-grow">
-          <div class="font-bold">{item.title}</div>
-          <div>{render_slot(item)}</div>
-        </div>
-      </li>
-    </ul>
+    <dl class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2">
+      <%= for item <- @item do %>
+        <dt class="font-mono text-[0.9375rem] text-muted">{item.title}</dt>
+        <dd class="m-0">{render_slot(item)}</dd>
+      <% end %>
+    </dl>
     """
   end
 

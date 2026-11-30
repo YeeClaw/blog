@@ -15,30 +15,64 @@ defmodule BlogWeb.PostLive.Editor do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
-      <h1>{@live_action}</h1>
+    <Layouts.app flash={@flash} wide>
       <.form for={@form} id="post-form" phx-change="validate" phx-submit="save">
-        <.input field={@form[:title]} type="text" label="Title" />
-
-        <.input :if={@live_action == :edit} field={@form[:slug]} type="text" label="Slug" />
-
-        <div :if={@live_action == :new} id="slug-preview" class="text-sm">
-          <p>URL: /posts/{@form[:slug].value}</p>
-          <p :for={error <- @form[:slug].errors} class="text-red-600">
-            {translate_error(error)}
-          </p>
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-4 border-b-2 border-dashed border-accent pb-4">
+          <div>
+            <p class="m-0 font-mono text-[0.8125rem] break-all text-muted">
+              {path_line(@live_action, @post)}
+            </p>
+            <h1 class="m-0 font-mono text-2xl leading-tight font-bold text-head">
+              {if @live_action == :new, do: "new post", else: "edit post"}
+            </h1>
+          </div>
+          <div class="flex flex-wrap items-center gap-5 font-mono text-sm">
+            <span class="text-muted">{if @post.published_at, do: "published", else: "draft"}</span>
+            <.link
+              :if={@live_action == :edit}
+              id="view-post"
+              href={~p"/posts/#{@post.slug}"}
+              class="inline-flex min-h-11 items-center"
+            >
+              view post
+            </.link>
+            <.button id="save-post" variant="primary" phx-disable-with="saving...">
+              -&gt; save
+            </.button>
+          </div>
         </div>
 
-        <.input field={@form[:body]} type="textarea" label="Content" />
+        <div class="grid gap-x-5 sm:grid-cols-2">
+          <.input field={@form[:title]} type="text" label="title" class={[title_class(), "min-h-12"]} />
 
-        <.button id="save-post" phx-disable-with="Saving...">Save</.button>
+          <.input :if={@live_action == :edit} field={@form[:slug]} type="text" label="slug" />
+
+          <div :if={@live_action == :new} id="slug-preview" class="mb-5">
+            <span class="mb-1.5 block font-mono text-[0.8125rem] text-muted">url</span>
+            <p class="m-0 flex min-h-12 items-center border-b-2 border-dashed border-rule px-3 font-mono text-base break-all">
+              /posts/{@form[:slug].value}
+            </p>
+            <p
+              :for={error <- @form[:slug].errors}
+              class="mt-1.5 font-mono text-[0.8125rem] text-error"
+            >
+              ! {translate_error(error)}
+            </p>
+          </div>
+        </div>
+
+        <.input field={@form[:body]} type="textarea" label="body.md" rows="22" />
       </.form>
-      <.link :if={@live_action == :edit} id="view-post" href={~p"/posts/#{@post.slug}"}>
-        View post
-      </.link>
     </Layouts.app>
     """
   end
+
+  defp title_class,
+    do:
+      "w-full border-0 border-b-2 border-accent bg-panel px-3 font-mono text-base font-bold text-ink focus:outline-none"
+
+  defp path_line(:new, _post), do: "posts/new"
+  defp path_line(:edit, post), do: "posts/#{post.slug}/edit"
 
   def handle_event("validate", %{"post" => post_params}, socket) do
     changeset = Posts.change_post(socket.assigns.post, post_params)
