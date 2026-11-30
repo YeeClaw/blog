@@ -1,5 +1,6 @@
 defmodule Blog.Posts do
   import Ecto.Query
+
   alias Blog.Repo
   alias Blog.Posts.Post
 
