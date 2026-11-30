@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{static_title(assigns[:page_title])}</title>
+    <meta :if={assigns[:meta_description]} name="description" content={@meta_description} />
+    <link :if={assigns[:canonical_url]} rel="canonical" href={@canonical_url} />
+    <meta property="og:site_name" content="coltco" />
+    <meta property="og:title" content={assigns[:page_title] || "coltco"} />
+    <meta property="og:type" content={assigns[:og_type] || "website"} />
+    <meta
+      :if={assigns[:meta_description]}
+      property="og:description"
+      content={@meta_description}
+    />
+    <meta :if={assigns[:canonical_url]} property="og:url" content={@canonical_url} />
+    <.json_ld :if={assigns[:json_ld]} data={@json_ld} />
+    <.static_styles />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="wordmark" href={~p"/"}><span>~/</span>coltco</a>
+        <nav class="site-nav" aria-label="Site">
+          <a href={~p"/posts"} aria-current={assigns[:nav] == :posts && "page"}>posts/</a>
+          <a href={~p"/about"} aria-current={assigns[:nav] == :about && "page"}>about/</a>
+        </nav>
+      </div>
+    </header>
+    {@inner_content}
+  </body>
+</html>

@@ -11,6 +11,64 @@ defmodule BlogWeb.Layouts do
   # and other static content.
   embed_templates "layouts/*"
 
+  # The static pages inline their CSS so the whole page arrives in one response.
+  # The files are read and lightly minified at compile time; @external_resource
+  # recompiles this module whenever either file changes.
+  @static_css_paths Enum.map(
+                      ["theme.css", "static.css"],
+                      &Path.expand("../../../assets/css/#{&1}", __DIR__)
+                    )
+
+  for path <- @static_css_paths, do: @external_resource(path)
+
+  @static_css @static_css_paths
+              |> Enum.map_join("\n", &File.read!/1)
+              |> String.replace(~r{/\*.*?\*/}s, "")
+              |> String.replace(~r/\s+/, " ")
+              |> String.replace(~r/\s*([{};,>])\s*/, "\\1")
+              |> String.replace(~r/:\s+/, ":")
+              |> String.replace(";}", "}")
+              |> String.trim()
+
+  @doc """
+  The minified CSS inlined into every static page.
+  """
+  @spec static_css() :: String.t()
+  def static_css, do: @static_css
+
+  @doc """
+  Emits the inlined `<style>` tag for the static root layout.
+
+  HEEx does not interpolate inside `<style>`, so the whole tag is emitted raw.
+  """
+  def static_styles(assigns) do
+    ~H"""
+    {Phoenix.HTML.raw("<style>" <> static_css() <> "</style>")}
+    """
+  end
+
+  @doc """
+  Emits a JSON-LD block. `escape: :html_safe` keeps a `</script>` inside any
+  string value from closing the tag early.
+  """
+  attr :data, :map, required: true
+
+  def json_ld(assigns) do
+    ~H"""
+    {Phoenix.HTML.raw(
+      ~s(<script type="application/ld+json">) <>
+        Jason.encode!(@data, escape: :html_safe) <> "</script>"
+    )}
+    """
+  end
+
+  @doc """
+  The `<title>` text for static pages.
+  """
+  @spec static_title(String.t() | nil) :: String.t()
+  def static_title(nil), do: "coltco"
+  def static_title(title), do: title <> " · coltco"
+
   @doc """
   Renders your app layout.
 

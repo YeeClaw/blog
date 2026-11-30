@@ -1,0 +1,33 @@
+/* Raw Ink theme tokens, shared by the static pages (inlined) and app.css.
+   Dark mode follows the reader's system setting, so no JavaScript is needed. */
+
+:root {
+  color-scheme: light dark;
+
+  --paper: #f3f2ec;
+  --ink: #101a3d;
+  --head: #101a3d;
+  --muted: #3b4670;
+  --blue: #1d3fcf;
+  --on-blue: #ffffff;
+  --panel: #e6e4da;
+  --rule: #b9bfd6;
+  --error: #a3261b;
+
+  --font-body: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  --font-mono: ui-monospace, Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0c1022;
+    --ink: #d5dcf0;
+    --head: #f2f5ff;
+    --muted: #9aa5c8;
+    --blue: #7f9cff;
+    --on-blue: #0c1022;
+    --panel: #161c36;
+    --rule: #2b3458;
+    --error: #ff9b8a;
+  }
+}

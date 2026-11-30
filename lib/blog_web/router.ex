@@ -10,6 +10,14 @@ defmodule BlogWeb.Router do
     plug :put_secure_browser_headers
   end
 
+  # Static reader pages: no session, no CSRF token and no JavaScript, so the
+  # page fits the 14kb first round trip and can be cached.
+  pipeline :static do
+    plug :accepts, ["html"]
+    plug :put_root_layout, html: {BlogWeb.Layouts, :static_root}
+    plug :put_secure_browser_headers
+  end
+
   pipeline :api do
     plug :accepts, ["json"]
   end
@@ -21,8 +29,15 @@ defmodule BlogWeb.Router do
 
     live "/posts", PostLive.Index, :index
     live "/posts/new", PostLive.Editor, :new
-    get "/posts/:slug", PostController, :show
     live "/posts/:id/edit", PostLive.Editor, :edit
+  end
+
+  # Defined after the live routes so "/posts/new" is matched before "/posts/:slug".
+  scope "/", BlogWeb do
+    pipe_through :static
+
+    get "/about", PageController, :about
+    get "/posts/:slug", PostController, :show
   end
 
   # Other scopes may use custom stacks.
