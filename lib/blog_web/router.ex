@@ -1,6 +1,8 @@
 defmodule BlogWeb.Router do
   use BlogWeb, :router
 
+  import BlogWeb.UserAuth, only: [fetch_current_user: 2]
+
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
@@ -9,12 +11,17 @@ defmodule BlogWeb.Router do
     plug :protect_from_forgery
     plug :put_secure_browser_headers
     plug :put_reactor_id
+    plug :fetch_current_user
   end
 
   # Static reader pages: no session, no CSRF token and no JavaScript, so the
   # page fits the 14kb first round trip and can be cached.
   pipeline :static do
     plug :accepts, ["html"]
+    # Read-only: the session is read so an admin can preview a draft, but
+    # nothing here writes it, so these pages never set a cookie.
+    plug :fetch_session
+    plug :fetch_current_user
     plug :put_root_layout, html: {BlogWeb.Layouts, :static_root}
     plug :put_secure_browser_headers
   end
@@ -32,13 +39,22 @@ defmodule BlogWeb.Router do
   scope "/", BlogWeb do
     pipe_through :browser
 
-    # The posts list is the home page; "/posts" stays as an alias for old links.
-    live "/", PostLive.Index, :index
-    live "/posts", PostLive.Index, :index
-    live "/posts/new", PostLive.Editor, :new
-    live "/posts/:id/edit", PostLive.Editor, :edit
-    live "/posts/:slug/discuss", DiscussionLive, :index
-    live "/posts/:slug/discuss/:comment_id", DiscussionLive, :thread
+    live_session :admin, on_mount: [{BlogWeb.UserAuth, :require_admin}] do
+      live "/posts/new", PostLive.Editor, :new
+      live "/posts/:id/edit", PostLive.Editor, :edit
+    end
+
+    live_session :public, on_mount: [{BlogWeb.UserAuth, :mount_current_user}] do
+      # The posts list is the home page; "/posts" stays as an alias for old links.
+      live "/", PostLive.Index, :index
+      live "/posts", PostLive.Index, :index
+      live "/posts/:slug/discuss", DiscussionLive, :index
+      live "/posts/:slug/discuss/:comment_id", DiscussionLive, :thread
+    end
+
+    get "/auth/sign-in", AuthController, :sign_in
+    get "/auth/callback", AuthController, :callback
+    delete "/auth/sign-out", AuthController, :sign_out
   end
 
   # Defined after the live routes so "/posts/new" is matched before "/posts/:slug".
@@ -89,6 +105,8 @@ defmodule BlogWeb.Router do
       pipe_through :browser
 
       live_dashboard "/dashboard", metrics: BlogWeb.Telemetry
+      # Signs in as any username without Authentik, for local development.
+      get "/sign-in-as/:username", BlogWeb.DevAuthController, :sign_in_as
       forward "/mailbox", Plug.Swoosh.MailboxPreview
     end
   end

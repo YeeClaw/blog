@@ -6,7 +6,10 @@ defmodule BlogWeb.PostController do
   alias BlogWeb.PostHTML
 
   def show(conn, %{"slug" => slug}) do
-    post = Posts.get_post_by_slug!(slug)
+    # Drafts 404 for everyone but an admin previewing them.
+    post =
+      Posts.get_post_by_slug!(slug, drafts?: BlogWeb.UserAuth.admin?(conn.assigns.current_user))
+
     canonical_url = url(~p"/posts/#{post.slug}")
     description = PostHTML.excerpt(post.body)
 

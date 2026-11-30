@@ -2,9 +2,12 @@ defmodule BlogWeb.PostLive.Index do
   use BlogWeb, :live_view
 
   alias Blog.Posts
+  alias BlogWeb.UserAuth
 
   def mount(_params, _session, socket) do
-    posts = Posts.list_posts()
+    # Drafts, and the links to write and edit, are only for admins.
+    admin? = UserAuth.admin?(socket.assigns.current_user)
+    posts = Posts.list_posts(drafts?: admin?)
 
     {:ok,
      socket
@@ -14,6 +17,7 @@ defmodule BlogWeb.PostLive.Index do
        # "/" and "/posts" serve this page; the canonical URL tells search engines which to index.
        canonical_url: url(~p"/"),
        query: "",
+       admin?: admin?,
        total_count: length(posts)
      )
      |> show_posts(posts)}
@@ -27,6 +31,7 @@ defmodule BlogWeb.PostLive.Index do
           posts/
         </h1>
         <.link
+          :if={@admin?}
           navigate={~p"/posts/new"}
           id="new-post"
           class="inline-flex min-h-11 items-center font-mono text-[0.9375rem]"
@@ -97,6 +102,7 @@ defmodule BlogWeb.PostLive.Index do
                   {post.title}
                 </a>
                 <.link
+                  :if={@admin?}
                   navigate={~p"/posts/#{post.id}/edit"}
                   id={"edit-post-#{post.id}"}
                   class="font-mono text-xs sm:ml-auto"
@@ -115,7 +121,10 @@ defmodule BlogWeb.PostLive.Index do
 
   def handle_event("search", %{"q" => term}, socket) do
     term = String.trim(term)
-    posts = if term == "", do: Posts.list_posts(), else: Posts.search_posts(term)
+    drafts? = [drafts?: socket.assigns.admin?]
+
+    posts =
+      if term == "", do: Posts.list_posts(drafts?), else: Posts.search_posts(term, drafts?)
 
     {:noreply, socket |> assign(query: term) |> show_posts(posts)}
   end

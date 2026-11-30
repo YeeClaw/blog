@@ -328,4 +328,54 @@ defmodule Blog.DiscussionsTest do
       refute_received {:reactions_changed, _}
     end
   end
+
+  describe "comment authors" do
+    defp user_fixture(username) do
+      {:ok, user} =
+        Blog.Accounts.sign_in_from_claims(
+          %{"sub" => "sub-" <> username, "preferred_username" => username},
+          "admins"
+        )
+
+      user
+    end
+
+    test "a signed-in user's comment carries their username, whatever the form says" do
+      post = post_fixture()
+      user = user_fixture("austin")
+
+      {:ok, comment} =
+        Discussions.create_comment(post, %{"author" => "someone", "body" => "Hi."}, user: user)
+
+      assert comment.author == "austin"
+      assert comment.user_id == user.id
+    end
+
+    test "anonymous comments can't use a registered name" do
+      post = post_fixture()
+      user_fixture("austin")
+
+      for name <- ["austin", "Austin", "  AUSTIN "] do
+        assert {:error, changeset} =
+                 Discussions.create_comment(post, %{"author" => name, "body" => "It's me."})
+
+        assert [_] = errors_on(changeset).author
+      end
+
+      assert {:ok, %{user_id: nil}} =
+               Discussions.create_comment(post, %{"author" => "ada", "body" => "Hi."})
+    end
+
+    test "replies follow the same rules" do
+      post = post_fixture()
+      root = comment_fixture(post)
+      user = user_fixture("austin")
+
+      assert {:error, _} =
+               Discussions.create_reply(post, root, %{"author" => "austin", "body" => "x"})
+
+      assert {:ok, %{author: "austin"}} =
+               Discussions.create_reply(post, root, %{"body" => "x"}, user: user)
+    end
+  end
 end

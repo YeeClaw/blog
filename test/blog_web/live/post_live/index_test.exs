@@ -5,6 +5,10 @@ defmodule BlogWeb.PostLive.IndexTest do
 
   alias Blog.Posts
 
+  # These run as an admin, who sees drafts and the writing links; "as a
+  # reader" below covers everyone else.
+  setup :sign_in_admin
+
   setup do
     {:ok, post} = Posts.create_post(%{"title" => "Hello World", "body" => "First post."})
     %{post: post}
@@ -96,5 +100,31 @@ defmodule BlogWeb.PostLive.IndexTest do
       |> LazyHTML.attribute("href")
 
     assert URI.parse(canonical).path == "/"
+  end
+
+  describe "as a reader" do
+    test "hides drafts and the links to write and edit", %{post: draft} do
+      {:ok, published} =
+        Posts.create_post(%{
+          "title" => "Out Now",
+          "body" => "Hi.",
+          "published_at" => DateTime.utc_now()
+        })
+
+      {:ok, view, _html} = live(build_conn(), ~p"/")
+
+      assert has_element?(view, "a[href='/posts/#{published.slug}']")
+      refute has_element?(view, "a[href='/posts/#{draft.slug}']")
+      refute has_element?(view, "#new-post")
+      refute has_element?(view, "#edit-post-#{published.id}")
+      assert has_element?(view, "#post-count", "1")
+    end
+
+    test "can't find drafts by searching", %{post: draft} do
+      {:ok, view, _html} = live(build_conn(), ~p"/")
+
+      view |> form("#post-search", q: draft.title) |> render_change()
+      refute has_element?(view, "a[href='/posts/#{draft.slug}']")
+    end
   end
 end

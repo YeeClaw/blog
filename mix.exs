@@ -68,6 +68,7 @@ defmodule Blog.MixProject do
       {:bandit, "~> 1.5"},
       {:mdex, "~> 0.14.4"},
       {:hammer, "~> 7.6"},
+      {:oidcc_plug, "~> 0.5.2"},
       # Tree-sitter parsers for code block highlighting (see Blog.Markdown). A
       # language with no parser here renders as plain, unhighlighted code.
       {:lumis_wasm_elixir, "~> 0.26"},

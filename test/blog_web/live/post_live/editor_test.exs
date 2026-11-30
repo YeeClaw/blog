@@ -5,7 +5,24 @@ defmodule BlogWeb.PostLive.EditorTest do
 
   alias Blog.Posts
 
+  describe "access" do
+    test "sends anonymous readers home", %{conn: conn} do
+      assert {:error, {:redirect, %{to: "/", flash: %{"error" => _}}}} =
+               live(conn, ~p"/posts/new")
+    end
+
+    test "sends signed-in users who aren't admins home", %{conn: conn} do
+      {:ok, post} = Posts.create_post(%{"title" => "Mine", "body" => "Body."})
+      conn = sign_in(conn, user_fixture())
+
+      assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/posts/new")
+      assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/posts/#{post.id}/edit")
+    end
+  end
+
   describe "new post" do
+    setup :sign_in_admin
+
     test "renders the form with a slug preview", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/posts/new")
 
@@ -61,6 +78,8 @@ defmodule BlogWeb.PostLive.EditorTest do
   end
 
   describe "edit post" do
+    setup :sign_in_admin
+
     setup do
       {:ok, post} = Posts.create_post(%{"title" => "Original Title", "body" => "Body."})
       %{post: post}

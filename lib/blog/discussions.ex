@@ -1,6 +1,8 @@
 defmodule Blog.Discussions do
   import Ecto.Query
 
+  alias Blog.Accounts
+  alias Blog.Accounts.User
   alias Blog.Repo
   alias Blog.Discussions.Comment
   alias Blog.Discussions.Reaction
@@ -74,6 +76,10 @@ defmodule Blog.Discussions do
 
   ## Options
 
+    * `:user` - the signed-in `Blog.Accounts.User` commenting, if any. Their
+      username becomes the author and any `"author"` in `attrs` is ignored.
+      Without a user, the author is whatever `attrs` says, as long as it
+      isn't a registered or reserved name (see `Blog.Accounts.name_reserved?/1`).
     * `:rate_key` - who is commenting (a reader's IP, say). When given, the
       comment counts against that key's limits, and once they are used up
       this returns `{:error, {:rate_limited, retry_after_ms}}`. Only a valid
@@ -82,8 +88,8 @@ defmodule Blog.Discussions do
   @spec create_comment(Post.t(), map(), keyword()) ::
           {:ok, Comment.t()} | {:error, Ecto.Changeset.t() | rate_limited()}
   def create_comment(%Post{} = post, attrs, opts \\ []) do
-    Ecto.build_assoc(post, :comments)
-    |> Comment.changeset(attrs)
+    %Comment{post_id: post.id}
+    |> comment_changeset(attrs, opts[:user])
     |> insert_limited(:comment, opts[:rate_key])
     |> broadcast()
   end
@@ -102,7 +108,7 @@ defmodule Blog.Discussions do
     # parent_id is set here, never cast, so a reader can't attach a reply to a
     # comment on another post.
     %Comment{post_id: post.id, parent_id: parent.id}
-    |> Comment.changeset(attrs)
+    |> comment_changeset(attrs, opts[:user])
     |> insert_limited(:comment, opts[:rate_key])
     |> broadcast()
   end
@@ -274,8 +280,27 @@ defmodule Blog.Discussions do
     Repo.delete(comment)
   end
 
-  @spec change_comment(Comment.t(), map()) :: Ecto.Changeset.t()
-  def change_comment(%Comment{} = comment, attrs \\ %{}) do
-    Comment.changeset(comment, attrs)
+  @doc """
+  A changeset for the comment form, for `user` if signed in, or anonymous.
+  It checks reserved names, so a form can warn before posting.
+  """
+  @spec change_comment(Comment.t(), map(), User.t() | nil) :: Ecto.Changeset.t()
+  def change_comment(%Comment{} = comment, attrs \\ %{}, user \\ nil) do
+    comment_changeset(comment, attrs, user)
+  end
+
+  defp comment_changeset(comment, attrs, %User{} = user) do
+    %{comment | author: user.username, user_id: user.id}
+    |> Comment.user_changeset(attrs)
+  end
+
+  defp comment_changeset(comment, attrs, nil) do
+    comment
+    |> Comment.changeset(attrs)
+    |> Ecto.Changeset.validate_change(:author, fn :author, name ->
+      if Accounts.name_reserved?(name),
+        do: [author: "belongs to a coltco account. sign in to use it"],
+        else: []
+    end)
   end
 end
