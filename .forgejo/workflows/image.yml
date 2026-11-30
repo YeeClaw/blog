@@ -33,14 +33,16 @@ jobs:
         env:
           REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
-          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          # The forge's public address: inside the runner, github.server_url
+          # can be an internal http:// one.
+          REPO: forge.coltco.net/${{ github.repository }}.git
           SHA: ${{ github.sha }}
           REF: ${{ github.ref }}
           EVENT: ${{ github.event_name }}
         run: |
           set -eu
           short_sha=$(echo "$SHA" | cut -c1-8)
-          context="git://${REPO_URL#https://}#${REF}#${SHA}"
+          context="git://${REPO}#${REF}#${SHA}"
 
           if [ "$EVENT" = "pull_request" ]; then
             # Pull requests only build: a branch from a fork gets no registry
