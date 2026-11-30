@@ -10,10 +10,20 @@ defmodule Blog.Discussions.CommentTest do
       assert Comment.changeset(%Comment{}, @valid_attrs).valid?
     end
 
-    test "requires an author and a body, treating whitespace as blank" do
-      changeset = Comment.changeset(%Comment{}, %{"author" => "   ", "body" => "\n\t "})
+    test "requires a body, treating whitespace as blank" do
+      changeset = Comment.changeset(%Comment{}, %{"author" => "ada", "body" => "\n\t "})
 
-      assert %{author: ["can't be blank"], body: ["can't be blank"]} = errors_on(changeset)
+      assert %{body: ["can't be blank"]} = errors_on(changeset)
+    end
+
+    test "leaves a blank name blank until saved, then posts as anonymous" do
+      changeset = Comment.changeset(%Comment{}, %{"author" => "   ", "body" => "Hi."})
+
+      assert changeset.valid?
+      assert Ecto.Changeset.get_field(changeset, :author) in [nil, ""]
+
+      assert changeset |> Comment.put_default_author() |> Ecto.Changeset.get_field(:author) ==
+               "anonymous"
     end
 
     test "caps author at 50 characters and body at 3000" do

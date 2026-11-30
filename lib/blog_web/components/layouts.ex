@@ -15,7 +15,7 @@ defmodule BlogWeb.Layouts do
   # The files are read and lightly minified at compile time; @external_resource
   # recompiles this module whenever either file changes.
   @static_css_paths Enum.map(
-                      ["theme.css", "static.css"],
+                      ["theme.css", "static.css", "nav.css"],
                       &Path.expand("../../../assets/css/#{&1}", __DIR__)
                     )
 
@@ -90,6 +90,8 @@ defmodule BlogWeb.Layouts do
     doc: "the current [scope](https://hexdocs.pm/phoenix/scopes.html)"
 
   attr :nav, :atom, default: nil, doc: "the nav item to mark as the current page"
+  attr :current_user, :any, default: nil, doc: "the signed-in user, if any"
+  attr :current_path, :string, default: "/", doc: "where sign-in returns to"
   attr :wide, :boolean, default: false, doc: "use the wide container, for tools like the editor"
 
   slot :inner_block, required: true
@@ -104,9 +106,10 @@ defmodule BlogWeb.Layouts do
         <a href={~p"/"} class="inline-flex min-h-11 items-center font-bold text-ink no-underline">
           <span class="text-accent">~/</span>coltco
         </a>
-        <nav aria-label="Site" class="flex gap-3">
+        <nav aria-label="Site" class="site-nav flex gap-3">
           <.nav_link href={~p"/"} current={@nav == :posts}>posts/</.nav_link>
           <.nav_link href={~p"/about"} current={@nav == :about}>about/</.nav_link>
+          <.account_nav current_user={@current_user} return_to={@current_path} />
         </nav>
       </div>
     </header>
@@ -119,6 +122,30 @@ defmodule BlogWeb.Layouts do
     </main>
 
     <.flash_group flash={@flash} />
+    """
+  end
+
+  attr :current_user, :any, required: true
+  attr :return_to, :string, required: true
+
+  @doc """
+  The header's account links: `signin/` for readers, or the member's name and
+  `signout/`. Shared by both layouts, styled by nav.css. `signout/` opens a
+  confirmation page rather than signing out directly, because signing out is
+  a DELETE with a CSRF token, and the static pages have neither JavaScript nor
+  a token to send.
+  """
+  def account_nav(assigns) do
+    ~H"""
+    <span class="nav-divider" aria-hidden="true"></span>
+    <%= if @current_user do %>
+      <span class="nav-member" id="nav-member"><span>~</span>{@current_user.username}</span>
+      <a class="nav-quiet" id="nav-sign-out" href={~p"/auth/sign-out"}>signout/</a>
+    <% else %>
+      <a class="nav-quiet" id="nav-sign-in" href={~p"/auth/sign-in?#{[state: @return_to]}"}>
+        signin/
+      </a>
+    <% end %>
     """
   end
 

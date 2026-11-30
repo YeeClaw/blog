@@ -62,8 +62,8 @@ defmodule BlogWeb.DiscussionLive do
        body_length: 0,
        live?: connected?(socket)
      )
-     |> assign_form(Discussions.change_comment(%Comment{}))
-     |> assign_reply_form(Discussions.change_comment(%Comment{}))}
+     |> assign_form(comment_changeset(socket))
+     |> assign_reply_form(comment_changeset(socket))}
   end
 
   def handle_params(params, _uri, socket) do
@@ -116,7 +116,7 @@ defmodule BlogWeb.DiscussionLive do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
+    <Layouts.app flash={@flash} current_user={@current_user} current_path={@current_path}>
       <a
         :if={@live_action == :index}
         id="back-to-post"
@@ -213,6 +213,7 @@ defmodule BlogWeb.DiscussionLive do
               reactions: @reactions,
               replying_to: @replying_to,
               reply_form: @reply_form,
+              current_user: @current_user,
               slug: @post.slug
             }
           }
@@ -231,12 +232,10 @@ defmodule BlogWeb.DiscussionLive do
           Leave a comment
         </h2>
         <.form for={@form} id="comment-form" phx-change="validate" phx-submit="save">
-          <.input
+          <.commenter
+            id="comment-identity"
+            user={@current_user}
             field={@form[:author]}
-            type="text"
-            label="name"
-            autocomplete="nickname"
-            maxlength="50"
           />
           <div class="relative">
             <span
@@ -259,6 +258,7 @@ defmodule BlogWeb.DiscussionLive do
           >
             -&gt; post comment
           </.button>
+          <.posting_as id="comment-posting-as" user={@current_user} field={@form[:author]} />
         </.form>
       </section>
     </Layouts.app>
@@ -317,7 +317,7 @@ defmodule BlogWeb.DiscussionLive do
             <span class="when-collapsed" aria-hidden="true">[+]</span>
             <span class="sr-only">{@comment.author}'s thread</span>
           </button>
-          <span class="font-bold text-head">{@comment.author}</span>
+          <span class="font-bold text-head">{account_mark(@comment)}{@comment.author}</span>
           <time datetime={iso8601(@comment.inserted_at)} class="text-muted">
             {posted_at(@comment.inserted_at)}
           </time>
@@ -345,16 +345,15 @@ defmodule BlogWeb.DiscussionLive do
             :if={@ctx.replying_to == @thread.id}
             for={@ctx.reply_form}
             id={"reply-form-#{@thread.id}"}
+            phx-change="validate_reply"
             phx-submit="save_reply"
             class="mt-3"
           >
             <input type="hidden" name="parent_id" value={@thread.id} />
-            <.input
+            <.commenter
+              id={"reply-identity-#{@thread.id}"}
+              user={@ctx.current_user}
               field={@ctx.reply_form[:author]}
-              type="text"
-              label="name"
-              autocomplete="nickname"
-              maxlength="50"
             />
             <.input
               field={@ctx.reply_form[:body]}
@@ -381,6 +380,11 @@ defmodule BlogWeb.DiscussionLive do
                 cancel
               </button>
             </div>
+            <.posting_as
+              id={"reply-posting-as-#{@thread.id}"}
+              user={@ctx.current_user}
+              field={@ctx.reply_form[:author]}
+            />
           </.form>
         </div>
       </article>
@@ -409,6 +413,58 @@ defmodule BlogWeb.DiscussionLive do
       </.link>
     </li>
     """
+  end
+
+  attr :id, :string, required: true
+  attr :user, :any, required: true, doc: "the signed-in user, or nil"
+  attr :field, Phoenix.HTML.FormField, required: true, doc: "the author field"
+
+  # Who a comment will be posted as, in a quiet note under the form's fields.
+  # Sign-in isn't advertised: members go to /auth/sign-in themselves.
+  defp commenter(%{user: nil} = assigns) do
+    ~H"""
+    <div id={@id}>
+      <.input
+        field={@field}
+        type="text"
+        label="name (optional)"
+        autocomplete="nickname"
+        maxlength="50"
+      />
+    </div>
+    """
+  end
+
+  defp commenter(assigns) do
+    ~H"""
+    <div id={@id} hidden></div>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :user, :any, required: true
+  attr :field, Phoenix.HTML.FormField, required: true
+
+  defp posting_as(assigns) do
+    assigns = assign(assigns, name: display_name(assigns.field.value))
+
+    ~H"""
+    <p id={@id} class="m-0 mt-2 font-mono text-xs text-muted">
+      <%= if @user do %>
+        posting as <span class="text-accent">~{@user.username}</span>
+        · <.link href={~p"/auth/sign-out"} method="delete" id={"#{@id}-sign-out"}>sign out</.link>
+      <% else %>
+        posting as {@name}
+      <% end %>
+    </p>
+    """
+  end
+
+  defp display_name(value) do
+    case value && String.trim(value) do
+      blank when blank in [nil, ""] -> Comment.default_author()
+      name -> name
+    end
   end
 
   attr :counts, :list, required: true
@@ -465,10 +521,7 @@ defmodule BlogWeb.DiscussionLive do
   end
 
   def handle_event("validate", %{"comment" => params}, socket) do
-    changeset =
-      %Comment{}
-      |> Discussions.change_comment(params)
-      |> Map.put(:action, :validate)
+    changeset = socket |> comment_changeset(params) |> Map.put(:action, :validate)
 
     {:noreply,
      socket
@@ -477,16 +530,14 @@ defmodule BlogWeb.DiscussionLive do
   end
 
   def handle_event("save", %{"comment" => params}, socket) do
-    case Discussions.create_comment(socket.assigns.post, params,
-           rate_key: socket.assigns.rate_key
-         ) do
+    case Discussions.create_comment(socket.assigns.post, params, comment_opts(socket)) do
       {:ok, _comment} ->
         # The new comment reaches this page, like every other open one, through
         # the PubSub broadcast handled in handle_info/2.
         {:noreply,
          socket
          |> assign(body_length: 0)
-         |> assign_form(Discussions.change_comment(%Comment{}))}
+         |> assign_form(comment_changeset(socket))}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign_form(socket, changeset)}
@@ -496,7 +547,7 @@ defmodule BlogWeb.DiscussionLive do
         {:noreply,
          socket
          |> put_flash(:error, slow_down(:comment, retry_ms))
-         |> assign_form(Discussions.change_comment(%Comment{}, params))}
+         |> assign_form(comment_changeset(socket, params))}
     end
   end
 
@@ -506,11 +557,19 @@ defmodule BlogWeb.DiscussionLive do
     socket =
       socket
       |> assign(replying_to: String.to_integer(id))
-      |> assign_reply_form(Discussions.change_comment(%Comment{}))
+      |> assign_reply_form(comment_changeset(socket))
 
     # The form renders inside a streamed thread, so both the thread that had
     # the form and the one that gets it must be re-inserted.
     {:noreply, refresh_threads(socket, [previous, socket.assigns.replying_to])}
+  end
+
+  # Keeps the "posting as" note under a reply in step with the name typed.
+  def handle_event("validate_reply", %{"parent_id" => parent_id, "reply" => params}, socket) do
+    {:noreply,
+     socket
+     |> assign_reply_form(comment_changeset(socket, params))
+     |> refresh_threads([String.to_integer(parent_id)])}
   end
 
   def handle_event("cancel_reply", _params, socket) do
@@ -522,13 +581,13 @@ defmodule BlogWeb.DiscussionLive do
     post = socket.assigns.post
     parent = Discussions.get_comment!(parent_id)
 
-    case Discussions.create_reply(post, parent, params, rate_key: socket.assigns.rate_key) do
+    case Discussions.create_reply(post, parent, params, comment_opts(socket)) do
       {:ok, _reply} ->
         # handle_info/2 re-inserts the thread with the new reply in it.
         {:noreply,
          socket
          |> assign(replying_to: nil)
-         |> assign_reply_form(Discussions.change_comment(%Comment{}))}
+         |> assign_reply_form(comment_changeset(socket))}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply,
@@ -540,7 +599,7 @@ defmodule BlogWeb.DiscussionLive do
         {:noreply,
          socket
          |> put_flash(:error, slow_down(:comment, retry_ms))
-         |> assign_reply_form(Discussions.change_comment(%Comment{}, params))
+         |> assign_reply_form(comment_changeset(socket, params))
          |> refresh_threads([parent.id])}
     end
   end
@@ -667,6 +726,15 @@ defmodule BlogWeb.DiscussionLive do
 
   defp mine?(counts, kind), do: Enum.any?(counts, &(&1.kind == kind and &1.mine?))
 
+  # The changeset for the comment forms: the signed-in user's, or anonymous.
+  defp comment_changeset(socket, params \\ %{}) do
+    Discussions.change_comment(%Comment{}, params, socket.assigns.current_user)
+  end
+
+  defp comment_opts(socket) do
+    [user: socket.assigns.current_user, rate_key: socket.assigns.rate_key]
+  end
+
   defp assign_form(socket, changeset), do: assign(socket, form: to_form(changeset))
 
   # A distinct name gives the reply fields their own ids and params key, apart
@@ -678,6 +746,17 @@ defmodule BlogWeb.DiscussionLive do
 
   defp count_label(1), do: "1 comment"
   defp count_label(n), do: "#{n} comments"
+
+  # "~" before the names of comments by signed-in users, with text for screen
+  # readers. Built in code so no template whitespace gets between it and the
+  # name.
+  defp account_mark(%{user_id: nil}), do: nil
+
+  defp account_mark(_comment) do
+    Phoenix.HTML.raw(
+      ~s(<span class="text-accent" title="signed in with a coltco account">~<span class="sr-only">coltco account:</span></span>)
+    )
+  end
 
   defp replies_label(1), do: "1 reply"
   defp replies_label(n), do: "#{n} replies"

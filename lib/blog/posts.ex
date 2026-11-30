@@ -8,8 +8,12 @@ defmodule Blog.Posts do
     Repo.get!(Post, id)
   end
 
-  def list_posts() do
-    Repo.all(Post)
+  @doc """
+  Every post. Drafts (no `published_at`) are left out unless `drafts?: true`,
+  which only an admin's view should ask for.
+  """
+  def list_posts(opts \\ []) do
+    Post |> maybe_drafts(opts) |> Repo.all()
   end
 
   @doc """
@@ -24,17 +28,30 @@ defmodule Blog.Posts do
     Repo.all(query)
   end
 
-  def search_posts(term) do
+  @doc """
+  Posts whose title contains `term`. Takes `drafts?` like `list_posts/1`.
+  """
+  def search_posts(term, opts \\ []) do
     query =
       from p in Post,
         where: like(p.title, ^"%#{term}%"),
         order_by: [desc: p.inserted_at]
 
-    Repo.all(query)
+    query |> maybe_drafts(opts) |> Repo.all()
   end
 
-  def get_post_by_slug!(slug) do
-    Repo.get_by!(Post, slug: slug)
+  @doc """
+  The post with `slug`. A draft raises `Ecto.NoResultsError` (a 404) unless
+  `drafts?: true`.
+  """
+  def get_post_by_slug!(slug, opts \\ []) do
+    Post |> maybe_drafts(opts) |> Repo.get_by!(slug: slug)
+  end
+
+  defp maybe_drafts(query, opts) do
+    if Keyword.get(opts, :drafts?, false),
+      do: query,
+      else: where(query, [p], not is_nil(p.published_at))
   end
 
   def create_post(attrs \\ %{}) do

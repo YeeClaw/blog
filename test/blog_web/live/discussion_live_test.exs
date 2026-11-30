@@ -8,7 +8,11 @@ defmodule BlogWeb.DiscussionLiveTest do
 
   setup %{conn: conn} do
     {:ok, post} =
-      Posts.create_post(%{"title" => "Pattern Matching", "body" => "The match operator."})
+      Posts.create_post(%{
+        "published_at" => DateTime.utc_now(),
+        "title" => "Pattern Matching",
+        "body" => "The match operator."
+      })
 
     # Rate limits count per IP and outlive each test, so every test here
     # posts from its own address, as a different reader would.
@@ -115,7 +119,13 @@ defmodule BlogWeb.DiscussionLiveTest do
   end
 
   test "ignores comments on other posts", %{conn: conn, post: post} do
-    {:ok, other} = Posts.create_post(%{"title" => "Other", "body" => "Other body."})
+    {:ok, other} =
+      Posts.create_post(%{
+        "published_at" => DateTime.utc_now(),
+        "title" => "Other",
+        "body" => "Other body."
+      })
+
     {:ok, view, _html} = live(conn, discuss_path(post))
 
     {:ok, _} = Discussions.create_comment(other, %{"author" => "ada", "body" => "Elsewhere."})
@@ -246,7 +256,13 @@ defmodule BlogWeb.DiscussionLiveTest do
     end
 
     test "returns 404 for a comment on another post", %{conn: conn, post: post} do
-      {:ok, other} = Posts.create_post(%{"title" => "Other", "body" => "Other body."})
+      {:ok, other} =
+        Posts.create_post(%{
+          "published_at" => DateTime.utc_now(),
+          "title" => "Other",
+          "body" => "Other body."
+        })
+
       {:ok, foreign} = Discussions.create_comment(other, %{"author" => "ada", "body" => "Hi."})
 
       assert_error_sent 404, fn -> get(conn, "#{discuss_path(post)}/#{foreign.id}") end
@@ -390,5 +406,119 @@ defmodule BlogWeb.DiscussionLiveTest do
 
       assert length(Discussions.list_comments(post)) == 6
     end
+  end
+
+  describe "accounts" do
+    test "anonymous readers get an optional name and no sign-in prompt", %{
+      conn: conn,
+      post: post
+    } do
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      assert has_element?(view, "#comment-identity #comment_author")
+      assert has_element?(view, "#comment-posting-as", "posting as anonymous")
+      refute has_element?(view, "#comment-form a[href*='/auth/sign-in']")
+    end
+
+    test "the note follows the name as it's typed", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      view |> form("#comment-form", comment: %{author: " ada ", body: ""}) |> render_change()
+      assert has_element?(view, "#comment-posting-as", "posting as ada")
+    end
+
+    test "a blank name posts as anonymous", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      view |> form("#comment-form", comment: %{author: "", body: "Drive-by."}) |> render_submit()
+
+      assert [%{author: "anonymous", user_id: nil}] = Discussions.list_comments(post)
+    end
+
+    test "replies show who they'll post as", %{conn: conn, post: post} do
+      {:ok, root} = Discussions.create_comment(post, %{"author" => "ada", "body" => "Top."})
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      view |> element("#reply-to-#{root.id}") |> render_click()
+      assert has_element?(view, "#reply-posting-as-#{root.id}", "posting as anonymous")
+
+      view |> form("#reply-form-#{root.id}", reply: %{author: "river"}) |> render_change()
+      assert has_element?(view, "#reply-posting-as-#{root.id}", "posting as river")
+    end
+
+    test "a member called anonymous doesn't take the name from everyone", %{
+      conn: conn,
+      post: post
+    } do
+      user_fixture(username: "anonymous")
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      view
+      |> form("#comment-form", comment: %{author: "", body: "Still works."})
+      |> render_submit()
+
+      assert [%{author: "anonymous", user_id: nil}] = Discussions.list_comments(post)
+    end
+
+    test "anonymous readers can't post as a registered user", %{conn: conn, post: post} do
+      user_fixture(username: "austin")
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      view
+      |> form("#comment-form", comment: %{author: "Austin", body: "Totally me."})
+      |> render_submit()
+
+      assert has_element?(view, "#comment-form", "belongs to a coltco account")
+      assert Discussions.list_comments(post) == []
+    end
+
+    test "warns while typing a registered name", %{conn: conn, post: post} do
+      user_fixture(username: "austin")
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      view |> form("#comment-form", comment: %{author: "austin", body: ""}) |> render_change()
+      assert has_element?(view, "#comment-form", "belongs to a coltco account")
+    end
+
+    test "signed-in users comment as themselves", %{conn: conn, post: post} do
+      user = user_fixture(username: "austin")
+      {:ok, view, _html} = live(sign_in(conn, user), discuss_path(post))
+
+      refute has_element?(view, "#comment_author")
+      assert has_element?(view, "#comment-posting-as", "posting as ~austin")
+      assert has_element?(view, "#comment-posting-as-sign-out")
+
+      view |> form("#comment-form", comment: %{body: "Hello from me."}) |> render_submit()
+
+      [comment] = Discussions.list_comments(post)
+      assert comment.user_id == user.id
+      assert has_element?(view, "#comment-#{comment.id}", "~")
+    end
+
+    test "signed-in users reply as themselves", %{conn: conn, post: post} do
+      user = user_fixture(username: "austin")
+      {:ok, root} = Discussions.create_comment(post, %{"author" => "ada", "body" => "Top."})
+      {:ok, view, _html} = live(sign_in(conn, user), discuss_path(post))
+
+      view |> element("#reply-to-#{root.id}") |> render_click()
+      refute has_element?(view, "#reply_author")
+
+      view |> form("#reply-form-#{root.id}", reply: %{body: "Thanks."}) |> render_submit()
+
+      assert [_, %{author: "austin", user_id: user_id}] = Discussions.list_comments(post)
+      assert user_id == user.id
+    end
+
+    test "anonymous comments show without the account mark", %{conn: conn, post: post} do
+      {:ok, c} = Discussions.create_comment(post, %{"author" => "ada", "body" => "Hi."})
+      {:ok, view, _html} = live(conn, discuss_path(post))
+
+      refute has_element?(view, "#comment-#{c.id} .sr-only", "coltco account")
+    end
+  end
+
+  test "drafts have no discussion page", %{conn: conn} do
+    {:ok, draft} = Posts.create_post(%{"title" => "Draft", "body" => "x"})
+    assert_error_sent 404, fn -> get(conn, discuss_path(draft)) end
   end
 end

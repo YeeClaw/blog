@@ -1,0 +1,22 @@
+<Layouts.app flash={@flash} current_user={@current_user} current_path={~p"/auth/sign-out"}>
+  <h1 class="m-0 mb-3 font-mono text-2xl leading-tight font-bold tracking-tight text-head">
+    sign out?
+  </h1>
+  <%= if @current_user do %>
+    <p class="m-0 mb-6">
+      You're signed in as <span class="font-mono text-accent">~{@current_user.username}</span>.
+      Signing out ends this session on the blog; your coltco account stays signed in elsewhere.
+    </p>
+    <.form for={%{}} action={~p"/auth/sign-out"} method="delete" id="sign-out-form">
+      <.button
+        id="confirm-sign-out"
+        variant="primary"
+        class="inline-flex min-h-12 cursor-pointer items-center bg-accent px-5 font-mono text-[0.9375rem] font-bold text-on-accent hover:bg-ink hover:text-paper"
+      >
+        -&gt; sign out
+      </.button>
+    </.form>
+  <% else %>
+    <p class="m-0">You're not signed in. <.link href={~p"/"}>back to the posts</.link></p>
+  <% end %>
+</Layouts.app>

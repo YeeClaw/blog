@@ -15,7 +15,7 @@ defmodule BlogWeb.PostLive.Editor do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} wide>
+    <Layouts.app flash={@flash} current_user={@current_user} current_path={@current_path} wide>
       <.form for={@form} id="post-form" phx-change="validate" phx-submit="save">
         <div class="mb-6 flex flex-wrap items-center justify-between gap-4 border-b-2 border-dashed border-accent pb-4">
           <div>

@@ -16,6 +16,23 @@ import Config
 #
 # Alternatively, you can use `mix phx.gen.release` to generate a `bin/server`
 # script that automatically sets the env var above.
+# Sign-in through Authentik (or any OpenID Connect provider). Without
+# OIDC_ISSUER, sign-in is switched off and the blog is read-only for
+# everyone but anonymous commenters. See BlogWeb.AuthController.
+config :blog, :oidc,
+  issuer: System.get_env("OIDC_ISSUER"),
+  client_id: System.get_env("OIDC_CLIENT_ID"),
+  client_secret: System.get_env("OIDC_CLIENT_SECRET"),
+  admin_group: System.get_env("OIDC_ADMIN_GROUP", "blog-admins")
+
+# Names anonymous commenters can't use even before their owner first signs
+# in, comma separated, such as RESERVED_USERNAMES=austin,coltco.
+if names = System.get_env("RESERVED_USERNAMES") do
+  config :blog,
+         :reserved_usernames,
+         names |> String.split(",", trim: true) |> Enum.map(&String.trim/1)
+end
+
 # Behind a reverse proxy, name the header it puts the reader's IP in (for
 # example x-forwarded-for), so rate limits count each reader rather than the
 # proxy. See BlogWeb.ClientIP.
