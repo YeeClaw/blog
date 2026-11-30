@@ -1,8 +1,13 @@
 name: Image
 
 # Builds the container image on every pull request, to catch a broken
-# Dockerfile before it merges, and pushes it to the forge's registry when
-# main changes. Rolling it out is up to the deployment (coltco-compose).
+# Dockerfile before it merges, and pushes it to the forge's registry:
+#
+#   main     :latest and the short commit SHA
+#   v1.2.3   :1.2.3 and :1.2 (a release tag; :latest stays with main)
+#   v1.2.3-rc.1  only :1.2.3-rc.1 (a pre-release never moves :1.2)
+#
+# Rolling it out is up to the deployment (coltco-compose).
 #
 # Kaniko builds from the Dockerfile without a Docker daemon, which the
 # runner's job containers don't have. Its image has no Node.js, so the usual
@@ -12,6 +17,7 @@ name: Image
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -52,8 +58,22 @@ jobs:
             mkdir -p /kaniko/.docker
             auth=$(printf '%s:%s' "$REGISTRY_USER" "$REGISTRY_TOKEN" | base64 | tr -d '\n')
             printf '{"auths":{"forge.coltco.net":{"auth":"%s"}}}' "$auth" > /kaniko/.docker/config.json
-            set -- --destination "$IMAGE:latest" --destination "$IMAGE:$short_sha" \
-              --cache=true --cache-repo "$IMAGE-cache"
+
+            case "$REF" in
+              refs/tags/v*-*)
+                # A pre-release: its exact name only.
+                set -- --destination "$IMAGE:${REF#refs/tags/v}"
+                ;;
+              refs/tags/v*)
+                version=${REF#refs/tags/v}
+                set -- --destination "$IMAGE:$version" --destination "$IMAGE:${version%.*}"
+                ;;
+              *)
+                set -- --destination "$IMAGE:latest" --destination "$IMAGE:$short_sha"
+                ;;
+            esac
+
+            set -- "$@" --cache=true --cache-repo "$IMAGE-cache"
           fi
 
           /kaniko/executor \
