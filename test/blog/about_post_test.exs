@@ -62,6 +62,37 @@ defmodule Blog.AboutPostTest do
       assert %{slug: [_]} = errors_on(changeset)
     end
 
+    test "lock once the post is published" do
+      {:ok, post} =
+        Posts.create_post(%{
+          "title" => "Live",
+          "body" => "B",
+          "published_at" => ~U[2025-01-01 00:00:00Z]
+        })
+
+      assert {:error, changeset} = Posts.update_post(post, %{"slug" => "renamed"})
+      assert %{slug: ["can't change once the post is published"]} = errors_on(changeset)
+
+      # Unpublishing unlocks it.
+      {:ok, draft} = Posts.update_post(post, %{"published_at" => nil})
+      assert {:ok, %{slug: "renamed"}} = Posts.update_post(draft, %{"slug" => "renamed"})
+    end
+
+    test "stay editable on drafts and scheduled posts" do
+      {:ok, draft} = Posts.create_post(%{"title" => "Draft", "body" => "B"})
+      assert {:ok, %{slug: "new-draft"}} = Posts.update_post(draft, %{"slug" => "new-draft"})
+
+      {:ok, scheduled} =
+        Posts.create_post(%{
+          "title" => "Later",
+          "body" => "B",
+          "published_at" => ~U[2099-01-01 00:00:00Z]
+        })
+
+      assert {:ok, %{slug: "much-later"}} =
+               Posts.update_post(scheduled, %{"slug" => "much-later"})
+    end
+
     test ".about can't be renamed" do
       assert {:error, changeset} = Posts.update_post(about(), %{"slug" => "about"})
       assert %{slug: ["can't change on the about page"]} = errors_on(changeset)

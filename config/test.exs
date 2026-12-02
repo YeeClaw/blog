@@ -39,3 +39,7 @@ config :phoenix,
 
 # Analytics requests go to a Req.Test stub in tests (see Blog.AnalyticsTest).
 config :blog, Blog.Analytics, req_options: [plug: {Req.Test, Blog.Analytics}]
+
+# Editor autosave timers never fire on their own in tests; tests send the
+# {:autosave, seq} message themselves (see BlogWeb.PostLive.EditorTest).
+config :blog, :autosave_delay_ms, :timer.minutes(10)

@@ -57,9 +57,23 @@ defmodule Blog.Posts.Post do
     end)
   end
 
-  defp validate_slug(changeset, _post) do
-    changeset
-    |> validate_format(:slug, ~r/^[a-z0-9]+(-[a-z0-9]+)*$/,
+  # A published post's slug is its public URL: links, feeds and search
+  # engines point at it. The slug stays editable until then (drafts and
+  # scheduled posts), and again after unpublishing.
+  defp validate_slug(changeset, %Post{published_at: %DateTime{} = at}) do
+    if DateTime.compare(at, DateTime.utc_now()) == :gt do
+      validate_slug_format(changeset)
+    else
+      validate_change(changeset, :slug, fn :slug, _slug ->
+        [slug: "can't change once the post is published"]
+      end)
+    end
+  end
+
+  defp validate_slug(changeset, _post), do: validate_slug_format(changeset)
+
+  defp validate_slug_format(changeset) do
+    validate_format(changeset, :slug, ~r/^[a-z0-9]+(-[a-z0-9]+)*$/,
       message: "use lowercase letters, digits and single hyphens"
     )
   end
