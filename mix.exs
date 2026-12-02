@@ -66,7 +66,7 @@ defmodule Blog.MixProject do
       {:jason, "~> 1.2"},
       {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
-      {:mdex, "~> 0.14.4"},
+      {:mdex, "~> 0.15"},
       {:hammer, "~> 7.6"},
       {:oidcc_plug, "~> 0.5.2"},
       # Tree-sitter parsers for code block highlighting (see Blog.Markdown). A
