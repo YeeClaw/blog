@@ -176,4 +176,124 @@ defmodule BlogWeb.PostLive.EditorTest do
       refute has_element?(view, "#delete-post")
     end
   end
+
+  describe "slugs" do
+    setup :sign_in_admin
+
+    test "are editable on a draft", %{conn: conn} do
+      {:ok, post} = Posts.create_post(%{"title" => "Draft", "body" => "B"})
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+
+      assert has_element?(view, "#post_slug")
+      refute has_element?(view, "#slug-locked")
+    end
+
+    test "are locked on a published post", %{conn: conn} do
+      {:ok, post} =
+        Posts.create_post(%{
+          "title" => "Live",
+          "body" => "B",
+          "published_at" => ~U[2025-01-01 00:00:00Z]
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+
+      refute has_element?(view, "#post_slug")
+      assert has_element?(view, "#slug-locked", "live")
+    end
+
+    test "unlock when the post is unpublished", %{conn: conn} do
+      {:ok, post} =
+        Posts.create_post(%{
+          "title" => "Live",
+          "body" => "B",
+          "published_at" => ~U[2025-01-01 00:00:00Z]
+        })
+
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+      view |> element("#unpublish") |> render_click()
+
+      assert has_element?(view, "#post_slug")
+    end
+  end
+
+  describe "autosave" do
+    setup :sign_in_admin
+
+    setup do
+      {:ok, post} = Posts.create_post(%{"title" => "Draft", "body" => "First words."})
+      %{post: post}
+    end
+
+    # The editor schedules {:autosave, seq} after each change; tests send it
+    # themselves instead of waiting out the delay.
+    defp fire_autosave(view, seq) do
+      send(view.pid, {:autosave, seq})
+      render(view)
+    end
+
+    test "saves a draft after a pause, and says so", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+
+      view |> form("#post-form", post: %{body: "More words."}) |> render_change()
+      assert has_element?(view, "#autosave-status", "unsaved changes")
+      assert Posts.get_post!(post.id).body == "First words."
+
+      fire_autosave(view, 1)
+
+      assert Posts.get_post!(post.id).body == "More words."
+      assert has_element?(view, "#autosave-status", "saved")
+    end
+
+    test "only the timer from the latest change saves", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+
+      view |> form("#post-form", post: %{body: "One."}) |> render_change()
+      view |> form("#post-form", post: %{body: "One. Two."}) |> render_change()
+
+      fire_autosave(view, 1)
+      assert Posts.get_post!(post.id).body == "First words."
+
+      fire_autosave(view, 2)
+      assert Posts.get_post!(post.id).body == "One. Two."
+    end
+
+    test "never saves the publish time", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+
+      view
+      |> form("#post-form", post: %{body: "Edited.", published_at: "2025-01-01T09:00"})
+      |> render_change()
+
+      fire_autosave(view, 1)
+
+      post = Posts.get_post!(post.id)
+      assert post.body == "Edited."
+      assert post.published_at == nil
+      # The pending publish time is still in the form, unsaved.
+      assert has_element?(view, "#autosave-status", "unsaved changes")
+      assert has_element?(view, "#post_published_at[value='2025-01-01T09:00']")
+    end
+
+    test "doesn't save an invalid post", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+
+      view |> form("#post-form", post: %{title: ""}) |> render_change()
+      fire_autosave(view, 1)
+
+      assert Posts.get_post!(post.id).title == "Draft"
+      assert has_element?(view, "#autosave-status", "fix the errors")
+    end
+
+    test "leaves a published post to an explicit save", %{conn: conn, post: post} do
+      {:ok, post} = Posts.update_post(post, %{"published_at" => ~U[2025-01-01 00:00:00Z]})
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+
+      view |> form("#post-form", post: %{body: "Half-written"}) |> render_change()
+      fire_autosave(view, 1)
+
+      assert Posts.get_post!(post.id).body == "First words."
+      assert has_element?(view, "#autosave-status", "save to update the live post")
+    end
+  end
 end

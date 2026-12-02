@@ -3,15 +3,27 @@ defmodule BlogWeb.PostLive.Editor do
   alias Blog.Posts
   alias Blog.Posts.Post
 
+  # Autosave fires after this long without a change. Tests set it high and
+  # trigger autosaves by hand (see handle_info/2).
+  defp autosave_delay, do: Application.get_env(:blog, :autosave_delay_ms, 5_000)
+
   def mount(%{"id" => id}, _session, socket) do
     post = Posts.get_post!(id)
-    {:ok, assign(socket, post: post, form: to_form(Posts.change_post(post)))}
+
+    {:ok,
+     socket |> assign(post: post, form: to_form(Posts.change_post(post))) |> reset_autosave()}
   end
 
   def mount(%{}, _session, socket) do
     post = %Post{}
-    {:ok, assign(socket, post: post, form: to_form(Posts.change_post(post)))}
+
+    {:ok,
+     socket |> assign(post: post, form: to_form(Posts.change_post(post))) |> reset_autosave()}
   end
+
+  # edit_seq counts changes; each autosave timer carries the count it was set
+  # at, so only the timer from the latest change saves.
+  defp reset_autosave(socket), do: assign(socket, edit_seq: 0, dirty?: false, saved_at: nil)
 
   def render(assigns) do
     ~H"""
@@ -28,6 +40,16 @@ defmodule BlogWeb.PostLive.Editor do
           </div>
           <div class="flex flex-wrap items-center gap-5 font-mono text-sm">
             <span id="post-status" class="text-muted">{status_line(@post)}</span>
+            <span
+              :if={@live_action == :edit}
+              id="autosave-status"
+              class={[
+                "text-xs",
+                if(@form.errors != [] and @dirty?, do: "text-error", else: "text-muted")
+              ]}
+            >
+              {autosave_line(@post, @dirty?, @saved_at, @form)}
+            </span>
             <button
               :if={@live_action == :edit and Posts.status(@post) != :published}
               type="button"
@@ -70,12 +92,26 @@ defmodule BlogWeb.PostLive.Editor do
             class={[title_class(), "min-h-12"]}
           />
 
+          <%!-- A published post's slug is its public URL, so it locks on publish. --%>
           <.input
-            :if={@live_action == :edit and !Post.about?(@post)}
+            :if={@live_action == :edit and !Post.about?(@post) and !published?(@post)}
             field={@form[:slug]}
             type="text"
             label="slug"
           />
+          <div
+            :if={@live_action == :edit and !Post.about?(@post) and published?(@post)}
+            id="slug-locked"
+            class="mb-5"
+          >
+            <span class="mb-1.5 block font-mono text-[0.8125rem] text-muted">slug</span>
+            <p class="m-0 flex min-h-12 items-center border-b-2 border-dashed border-rule px-3 font-mono text-base break-all">
+              {@post.slug}
+            </p>
+            <p class="mt-1.5 font-mono text-[0.8125rem] text-muted">
+              locked while published: links point here. unpublish to change it.
+            </p>
+          </div>
 
           <div :if={@live_action == :new} id="slug-preview" class="mb-5">
             <span class="mb-1.5 block font-mono text-[0.8125rem] text-muted">url</span>
@@ -136,6 +172,23 @@ defmodule BlogWeb.PostLive.Editor do
 
   defp format_time(at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 
+  defp published?(post), do: Posts.status(post) == :published
+
+  # Drafts and scheduled posts autosave. A published post doesn't: its edits
+  # would reach readers half-written, so it keeps an explicit save.
+  defp autosaves?(socket),
+    do: socket.assigns.live_action == :edit and not published?(socket.assigns.post)
+
+  defp autosave_line(post, dirty?, saved_at, form) do
+    cond do
+      dirty? and published?(post) -> "unsaved changes: save to update the live post"
+      dirty? and form.errors != [] -> "not saved: fix the errors"
+      dirty? -> "unsaved changes"
+      saved_at -> "saved #{Calendar.strftime(saved_at, "%H:%M:%S")} UTC"
+      true -> ""
+    end
+  end
+
   defp heading(:new, _post), do: "new post"
   defp heading(:edit, post), do: if(Post.about?(post), do: "edit about page", else: "edit post")
 
@@ -148,13 +201,21 @@ defmodule BlogWeb.PostLive.Editor do
 
   def handle_event("validate", %{"post" => post_params}, socket) do
     changeset = Posts.change_post(socket.assigns.post, post_params)
+    seq = socket.assigns.edit_seq + 1
 
-    new_socket =
-      socket
-      |> assign(form: to_form(changeset, action: :validate))
-      |> clear_flash()
+    if autosaves?(socket),
+      do: Process.send_after(self(), {:autosave, seq}, autosave_delay())
 
-    {:noreply, new_socket}
+    {:noreply,
+     socket
+     |> assign(
+       form: to_form(changeset, action: :validate),
+       edit_seq: seq,
+       # Ecto drops a required field's blank change and records an error
+       # instead, so an invalid form counts as changed: the saved post is valid.
+       dirty?: changeset.changes != %{} or not changeset.valid?
+     )
+     |> clear_flash()}
   end
 
   def handle_event("save", %{"post" => post_params}, socket) do
@@ -187,6 +248,36 @@ defmodule BlogWeb.PostLive.Editor do
      |> push_navigate(to: ~p"/")}
   end
 
+  # A timer from an earlier change finds a newer edit_seq and does nothing.
+  def handle_info({:autosave, seq}, %{assigns: %{edit_seq: seq, dirty?: true}} = socket) do
+    {:noreply, if(autosaves?(socket), do: autosave(socket), else: socket)}
+  end
+
+  def handle_info({:autosave, _seq}, socket), do: {:noreply, socket}
+
+  # Saves everything but the publish time: a half-typed date mustn't publish
+  # or schedule the post. A pending publish time stays in the form, unsaved,
+  # for an explicit save.
+  defp autosave(socket) do
+    params = socket.assigns.form.params
+
+    case Posts.update_post(socket.assigns.post, Map.delete(params, "published_at")) do
+      {:ok, post} ->
+        changeset = Posts.change_post(post, params)
+
+        assign(socket,
+          post: post,
+          form: to_form(changeset),
+          dirty?: changeset.changes != %{},
+          saved_at: DateTime.utc_now()
+        )
+
+      {:error, _changeset} ->
+        # The form already shows the errors from validation.
+        socket
+    end
+  end
+
   defp form_params(socket, overrides), do: Map.merge(socket.assigns.form.params, overrides)
 
   defp save_post(socket, :new, post_params) do
@@ -208,7 +299,12 @@ defmodule BlogWeb.PostLive.Editor do
       {:ok, post} ->
         socket
         |> put_flash(:info, "Successfully updated post")
-        |> assign(post: post, form: to_form(Posts.change_post(post)))
+        |> assign(
+          post: post,
+          form: to_form(Posts.change_post(post)),
+          dirty?: false,
+          saved_at: DateTime.utc_now()
+        )
 
       {:error, changeset} ->
         socket
