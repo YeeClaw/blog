@@ -1,7 +1,8 @@
 defmodule BlogWeb.FeedController do
   @moduledoc """
   Serves the files crawlers and feed readers ask for: robots.txt, the sitemap
-  and the Atom feed. Only published posts appear in them.
+  and the feeds, in Atom (/feed.xml) and RSS 2.0 (/rss.xml). Only published
+  posts appear in them.
   """
   use BlogWeb, :controller
 
@@ -11,6 +12,7 @@ defmodule BlogWeb.FeedController do
   alias BlogWeb.PostHTML
 
   @feed_title "coltco"
+  @feed_description "Posts from coltco."
   @feed_size 20
 
   # Served dynamically so the Sitemap line carries the deployed host.
@@ -72,6 +74,35 @@ defmodule BlogWeb.FeedController do
     conn
     |> put_resp_content_type("application/atom+xml")
     |> send_resp(200, FeedXML.atom(feed, entries))
+  end
+
+  def rss(conn, _params) do
+    posts = Enum.take(Posts.list_published_posts(), @feed_size)
+
+    feed = %{
+      title: @feed_title,
+      description: @feed_description,
+      home_url: url(~p"/"),
+      self_url: url(~p"/rss.xml"),
+      updated:
+        if(posts != [],
+          do: posts |> Enum.map(& &1.updated_at) |> Enum.max(NaiveDateTime) |> FeedXML.rfc822()
+        )
+    }
+
+    items =
+      Enum.map(posts, fn post ->
+        %{
+          title: post.title,
+          url: url(~p"/posts/#{post.slug}"),
+          published: FeedXML.rfc822(post.published_at),
+          content_html: Markdown.to_html(post.body)
+        }
+      end)
+
+    conn
+    |> put_resp_content_type("application/rss+xml")
+    |> send_resp(200, FeedXML.rss(feed, items))
   end
 
   defp latest_date([]), do: nil

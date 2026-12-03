@@ -62,6 +62,15 @@ defmodule BlogWeb.Layouts do
     """
   end
 
+  # Read at compile time: Mix recompiles the project when mix.exs changes.
+  @version Mix.Project.config()[:version]
+
+  @doc """
+  The running release's version, from mix.exs.
+  """
+  @spec version() :: String.t()
+  def version, do: @version
+
   @doc """
   The `<title>` text for static pages.
   """
@@ -121,6 +130,11 @@ defmodule BlogWeb.Layouts do
       {render_slot(@inner_block)}
     </main>
 
+    <.site_footer class={[
+      "mx-auto px-4 sm:px-5",
+      if(@wide, do: "max-w-[76rem]", else: "max-w-[44rem]")
+    ]} />
+
     <.flash_group flash={@flash} />
     """
   end
@@ -146,6 +160,31 @@ defmodule BlogWeb.Layouts do
         signin/
       </a>
     <% end %>
+    """
+  end
+
+  attr :class, :any, required: true, doc: "classes for the inner row, which sets its width"
+
+  @doc """
+  The footer: the RSS feed and the running version, linked to its release
+  notes. Shared by both layouts, styled by nav.css.
+  """
+  def site_footer(assigns) do
+    assigns = assign(assigns, :version, version())
+
+    ~H"""
+    <footer class="site-footer" id="site-footer">
+      <div class={["site-footer-row", @class]}>
+        <a id="footer-rss" href={~p"/rss.xml"}>rss/</a>
+        <a
+          id="site-version"
+          href={"https://forge.coltco.net/austin/blog/releases/tag/v#{@version}"}
+          title="release notes"
+        >
+          v{@version}
+        </a>
+      </div>
+    </footer>
     """
   end
 

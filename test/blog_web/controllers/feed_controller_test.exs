@@ -102,12 +102,64 @@ defmodule BlogWeb.FeedControllerTest do
     end
   end
 
-  test "pages advertise the feed", %{conn: conn, published: post} do
+  describe "GET /rss.xml" do
+    setup %{conn: conn} do
+      conn = get(conn, ~p"/rss.xml")
+      %{conn: conn, body: response(conn, 200)}
+    end
+
+    test "is an RSS 2.0 feed", %{conn: conn, body: body} do
+      assert [content_type] = get_resp_header(conn, "content-type")
+      assert content_type =~ "application/rss+xml"
+      assert body =~ ~s(<rss version="2.0")
+      assert body =~ ~r{<atom:link href="https?://[^"]+/rss\.xml" rel="self"}
+    end
+
+    test "has published posts newest first, and no drafts", %{body: body, draft: draft} do
+      titles =
+        Regex.scan(~r{<item>\s*<title>([^<]+)</title>}, body) |> Enum.map(fn [_, t] -> t end)
+
+      assert titles == ["Fish &amp; &lt;Chips&gt;", "Older Post"]
+      refute body =~ draft.title
+    end
+
+    test "escapes the rendered HTML inside <description>", %{body: body} do
+      assert body =~ "&lt;strong&gt;bold&lt;/strong&gt;"
+      refute body =~ "<strong>"
+    end
+
+    test "dates posts the RFC 822 way", %{body: body} do
+      assert body =~ "<pubDate>Sun, 08 Feb 2026 12:00:00 +0000</pubDate>"
+    end
+
+    test "uses the post URL as a permalink guid", %{body: body, published: post} do
+      assert body =~ ~r{<guid isPermaLink="true">https?://[^<]+/posts/#{post.slug}</guid>}
+    end
+
+    @tag skip: not Code.ensure_loaded?(:xmerl_scan) && "xmerl is not installed"
+    test "parses as XML", %{body: body} do
+      assert {:ok, _} = parse_xml(body)
+    end
+  end
+
+  test "an empty RSS feed has no build date and no items" do
+    Blog.Repo.delete_all(Blog.Posts.Post)
+    body = build_conn() |> get(~p"/rss.xml") |> response(200)
+
+    refute body =~ "<lastBuildDate>"
+    refute body =~ "<item>"
+  end
+
+  test "pages advertise both feeds", %{conn: conn, published: post} do
     doc = conn |> get(~p"/posts/#{post.slug}") |> html_response(200) |> LazyHTML.from_document()
 
     assert doc
            |> LazyHTML.query("link[rel='alternate'][type='application/atom+xml']")
            |> LazyHTML.attribute("href") == ["/feed.xml"]
+
+    assert doc
+           |> LazyHTML.query("link[rel='alternate'][type='application/rss+xml']")
+           |> LazyHTML.attribute("href") == ["/rss.xml"]
   end
 
   defp parse_xml(body) do
