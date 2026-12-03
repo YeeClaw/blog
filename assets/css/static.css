@@ -1,7 +1,6 @@
 /* Styles for the static (no-JS) pages. This file is inlined into every static
    page with theme.css, so it counts against the 14kb budget: keep it small.
-   Markdown output carries no classes, so post bodies are styled by element
-   selectors under .prose. */
+   Post bodies are styled by prose.css, which is inlined alongside. */
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -42,43 +41,8 @@ h1 { margin: 0 0 0.75rem; font-size: 2.125rem; letter-spacing: -0.02em; text-wra
 .meta { margin: 0 0 0.75rem; font: 0.8125rem var(--font-mono); color: var(--muted); }
 .rule { height: 0; margin: 0 0 2.5rem; border: 0; border-top: 2px dashed var(--blue); }
 
-.prose h2 { margin: 2.75rem 0 0.875rem; font-size: 1.125rem; text-transform: uppercase; letter-spacing: 0.02em; }
-.prose h3 { margin: 2rem 0 0.75rem; font-size: 1rem; }
-.prose h4 { margin: 1.5rem 0 0.5rem; font-size: 0.9375rem; }
-.prose p, .prose ul, .prose ol, .prose pre, .prose table, .prose blockquote { margin: 0 0 1.25rem; }
-.prose ul, .prose ol { padding-left: 1.25rem; }
-.prose li + li { margin-top: 0.3rem; }
-.prose li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.25rem; }
-.prose blockquote { padding-left: 1rem; border-left: 2px dashed var(--rule); color: var(--muted); font-style: italic; }
-.prose hr { height: 0; margin: 2.5rem 0; border: 0; border-top: 2px dashed var(--blue); }
-.prose img { max-width: 100%; height: auto; }
-.prose table { display: block; overflow-x: auto; border-collapse: collapse; }
-.prose th, .prose td { padding: 0.4rem 0.75rem; border-bottom: 1px dashed var(--rule); text-align: left; }
-.prose th { font: 700 0.875rem var(--font-mono); }
-
-code { font-family: var(--font-mono); font-size: 0.9em; }
-.prose :not(pre) > code { color: var(--blue); font-weight: 600; }
-pre {
-  padding: 1rem 1.125rem;
-  overflow-x: auto;
-  background: var(--panel);
-  font-size: 0.875rem;
-  line-height: 1.6;
-}
-pre code { font-size: inherit; }
 /* The 404 page echoes the path asked for; a long one wraps on a phone. */
 #error-path { white-space: pre-wrap; overflow-wrap: anywhere; }
-
-/* Syntax highlighting. Lumis tags tokens with classes named after tree-sitter
-   captures (l-keyword-function, l-string-special...), so prefix selectors
-   cover each family. Most tokens stay ink; colour marks only what helps. */
-[class^="l-keyword"], [class^="l-operator"], .l-tag { color: var(--blue); }
-[class^="l-string"], .l-diff-plus { color: var(--code-string); }
-[class^="l-number"], [class^="l-constant"], [class^="l-boolean"],
-.l-string-special-symbol, .l-attribute { color: var(--code-constant); }
-[class^="l-comment"] { color: var(--code-comment); font-style: italic; }
-[class^="l-function"], .l-module, [class^="l-type"] { color: var(--head); font-weight: 600; }
-.l-diff-minus { color: var(--error); }
 
 .post-footer { display: flex; flex-direction: column; gap: 1.75rem; margin-top: 4rem; font-family: var(--font-mono); }
 .button {

@@ -1,5 +1,6 @@
 defmodule BlogWeb.PostLive.Editor do
   use BlogWeb, :live_view
+  alias Blog.Markdown
   alias Blog.Posts
   alias Blog.Posts.Post
 
@@ -136,8 +137,76 @@ defmodule BlogWeb.PostLive.Editor do
           </div>
         </div>
 
-        <.input field={@form[:body]} type="textarea" label="body.md" rows="22" />
+        <%!-- The preview sits beside the Markdown on wide screens and below it on
+             narrow ones. Its h-0 + min-h-full lets the textarea set the row's
+             height, so a long preview scrolls instead of stretching the row. --%>
+        <div class="grid gap-x-5 lg:grid-cols-2">
+          <div>
+            <.input
+              field={@form[:body]}
+              type="textarea"
+              label="body.md"
+              rows="22"
+              phx-debounce="300"
+              phx-hook=".TabIndent"
+            />
+            <p id="tab-hint" class="-mt-3 mb-0 font-mono text-[0.8125rem] text-muted">
+              tab indents. esc, then tab, moves on.
+            </p>
+          </div>
+
+          <section
+            aria-labelledby="preview-label"
+            class="mt-5 flex flex-col lg:mt-0 lg:h-0 lg:min-h-full"
+          >
+            <span id="preview-label" class="mb-1.5 block font-mono text-[0.8125rem] text-muted">
+              preview
+            </span>
+            <div
+              id="post-preview"
+              class="prose min-h-40 flex-1 overflow-y-auto border-2 border-dashed border-rule px-5 py-4"
+            >
+              <h1
+                :if={!Post.about?(@post) and present?(@form[:title].value)}
+                id="preview-title"
+                class="mt-0 mb-6 text-[2.125rem] leading-tight tracking-tight"
+              >
+                {@form[:title].value}
+              </h1>
+              <%= if present?(@form[:body].value) do %>
+                {raw(Markdown.to_html(@form[:body].value))}
+              <% else %>
+                <p id="preview-empty" class="font-mono text-sm text-muted">nothing to preview yet.</p>
+              <% end %>
+            </div>
+          </section>
+        </div>
       </.form>
+
+      <%!-- Tab types a tab in the Markdown, where indentation matters. Escape
+           hands Tab back to the browser for the next press, so keyboard users
+           can still leave the field; Shift+Tab always moves back. --%>
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".TabIndent">
+        export default {
+          mounted() {
+            this.released = false
+            this.el.addEventListener("keydown", e => {
+              if (e.key === "Escape") { this.released = true; return }
+              if (e.key !== "Tab") { this.released = false; return }
+              if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return
+              if (this.released) { this.released = false; return }
+
+              e.preventDefault()
+              // insertText keeps the browser's undo history and fires "input"
+              // itself; setRangeText is the fallback where it's unsupported.
+              if (!document.execCommand("insertText", false, "\t")) {
+                this.el.setRangeText("\t", this.el.selectionStart, this.el.selectionEnd, "end")
+                this.el.dispatchEvent(new Event("input", {bubbles: true}))
+              }
+            })
+          }
+        }
+      </script>
 
       <div
         :if={@live_action == :edit and !Post.about?(@post)}
@@ -169,6 +238,8 @@ defmodule BlogWeb.PostLive.Editor do
       :published -> "published #{format_time(post.published_at)}"
     end
   end
+
+  defp present?(value), do: is_binary(value) and String.trim(value) != ""
 
   defp format_time(at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 
