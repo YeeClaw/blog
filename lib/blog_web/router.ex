@@ -75,6 +75,7 @@ defmodule BlogWeb.Router do
     get "/robots.txt", FeedController, :robots
     get "/sitemap.xml", FeedController, :sitemap
     get "/feed.xml", FeedController, :atom
+    get "/rss.xml", FeedController, :rss
   end
 
   # Gives each browser a random id in its signed session cookie, which

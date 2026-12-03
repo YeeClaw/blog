@@ -1,6 +1,8 @@
-/* The header's quiet account links, shared by the static pages (inlined) and
-   app.css. Muted and smaller than the nav, set off by a dashed divider: there
-   for members without inviting anyone to sign up. */
+/* Site chrome shared by the static pages (inlined) and app.css: the header's
+   quiet account links, and the footer.
+
+   The account links are muted and smaller than the nav, set off by a dashed
+   divider: there for members without inviting anyone to sign up. */
 .site-nav { align-items: center; }
 .nav-divider { width: 0; height: 1rem; border-left: 1px dashed var(--rule); }
 .nav-quiet {
@@ -16,3 +18,23 @@
 .nav-member span { color: var(--blue); }
 /* Phones drop the name so the header stays on one line. */
 @media (max-width: 40rem) { .nav-member { display: none; } }
+
+/* The footer: one quiet line under a dashed rule, the feed on the left and
+   the version on the right, like a status line. */
+.site-footer { border-top: 1px dashed var(--rule); }
+.site-footer-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  font: 0.8125rem var(--font-mono);
+}
+.site-footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.site-footer a:hover { color: var(--blue); text-decoration: underline; }
+#site-version { font-size: 0.75rem; }
