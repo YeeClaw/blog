@@ -15,7 +15,7 @@ defmodule BlogWeb.Layouts do
   # The files are read and lightly minified at compile time; @external_resource
   # recompiles this module whenever either file changes.
   @static_css_paths Enum.map(
-                      ["theme.css", "static.css", "nav.css"],
+                      ["theme.css", "prose.css", "static.css", "nav.css"],
                       &Path.expand("../../../assets/css/#{&1}", __DIR__)
                     )
 

@@ -14,6 +14,9 @@
 /* The header's account links, shared with the static pages. */
 @import "./nav.css";
 
+/* Rendered Markdown, for the editor's preview. Shared with the static pages. */
+@import "./prose.css";
+
 /* A Tailwind plugin that makes "hero-#{ICON}" classes available.
    The heroicons installation itself is managed by your mix.exs */
 @plugin "../vendor/heroicons";

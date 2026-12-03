@@ -296,4 +296,56 @@ defmodule BlogWeb.PostLive.EditorTest do
       assert has_element?(view, "#autosave-status", "save to update the live post")
     end
   end
+
+  describe "live preview" do
+    setup :sign_in_admin
+
+    test "starts empty on a new post", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/posts/new")
+
+      assert has_element?(view, "#post-preview #preview-empty")
+      refute has_element?(view, "#preview-title")
+    end
+
+    test "renders the saved post on open", %{conn: conn} do
+      {:ok, post} = Posts.create_post(%{"title" => "Saved", "body" => "Some *saved* text."})
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+
+      assert has_element?(view, "#preview-title", "Saved")
+      assert has_element?(view, "#post-preview em", "saved")
+    end
+
+    test "follows the form as Markdown is typed", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/posts/new")
+
+      view
+      |> form("#post-form",
+        post: %{title: "Draft", body: "## Heading\n\n```elixir\nIO.puts(1)\n```"}
+      )
+      |> render_change()
+
+      assert has_element?(view, "#preview-title", "Draft")
+      assert has_element?(view, "#post-preview h2", "Heading")
+      # Highlighted the same way as the published page.
+      assert has_element?(view, "#post-preview pre [class^='l-']")
+      refute has_element?(view, "#preview-empty")
+    end
+
+    test "escapes raw HTML like the published page does", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/posts/new")
+
+      view
+      |> form("#post-form", post: %{title: "T", body: "<script id=\"evil\">x</script>"})
+      |> render_change()
+
+      refute has_element?(view, "#post-preview script")
+    end
+
+    test "the body field types tabs", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/posts/new")
+
+      assert has_element?(view, "#post_body[phx-hook]")
+      assert has_element?(view, "#tab-hint")
+    end
+  end
 end
