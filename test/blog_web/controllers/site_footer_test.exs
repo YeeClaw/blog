@@ -20,10 +20,19 @@ defmodule BlogWeb.SiteFooterTest do
            ]
   end
 
+  test "the footer carries the copyright notice", %{conn: conn} do
+    doc = conn |> get(~p"/about") |> html_response(200) |> LazyHTML.from_document()
+    notice = doc |> LazyHTML.query("#site-copyright") |> LazyHTML.text()
+
+    assert notice =~ "© #{Date.utc_today().year} Austin Colt."
+    assert notice =~ "All rights reserved."
+  end
+
   test "LiveView pages show the footer too", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
 
     assert has_element?(view, "#footer-rss[href='/rss.xml']")
     assert has_element?(view, "#site-version", "v#{Layouts.version()}")
+    assert has_element?(view, "#site-copyright", "Austin Colt")
   end
 end
