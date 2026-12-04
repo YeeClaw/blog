@@ -19,16 +19,33 @@
 /* Phones drop the name so the header stays on one line. */
 @media (max-width: 40rem) { .nav-member { display: none; } }
 
-/* The footer: one quiet line under a dashed rule, the feed on the left and
-   the version on the right, like a status line. */
-.site-footer { border-top: 1px dashed var(--rule); }
+/* The page is a column: header, main, footer. Main takes the slack, so on a
+   short page the footer sits at the bottom of the window instead of leaving
+   empty space under it. LiveView pages wrap all three in its own container,
+   which has to be a column too. Main is a flex item, so auto margins would
+   shrink it to its content without the explicit width. */
+body,
+body > [data-phx-main] { display: flex; flex-direction: column; }
+body { min-height: 100vh; min-height: 100dvh; }
+body > [data-phx-main] { flex: 1 0 auto; }
+main { flex: 1 0 auto; width: 100%; }
+
+/* The footer: one quiet line under a dashed rule, like a status line, as tall
+   as the header's row (44px links plus the same padding). The notice is on
+   the left, the feed and version on the right. */
+.site-footer { flex-shrink: 0; border-top: 1px dashed var(--rule); }
 .site-footer-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
+  padding-block: 0.375rem;
   font: 0.8125rem var(--font-mono);
 }
+.site-footer small { font-size: inherit; color: var(--muted); }
+.footer-links { display: flex; align-items: center; gap: 1rem; }
+/* Phones keep the notice to one line. */
+@media (max-width: 40rem) { .footer-rights { display: none; } }
 .site-footer a {
   display: inline-flex;
   align-items: center;

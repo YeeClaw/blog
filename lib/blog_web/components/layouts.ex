@@ -166,23 +166,29 @@ defmodule BlogWeb.Layouts do
   attr :class, :any, required: true, doc: "classes for the inner row, which sets its width"
 
   @doc """
-  The footer: the RSS feed and the running version, linked to its release
-  notes. Shared by both layouts, styled by nav.css.
+  The footer: the copyright notice, then the RSS feed and the running
+  version, linked to its release notes. Shared by both layouts, styled by
+  nav.css.
   """
   def site_footer(assigns) do
-    assigns = assign(assigns, :version, version())
+    assigns = assign(assigns, version: version(), year: Date.utc_today().year)
 
     ~H"""
     <footer class="site-footer" id="site-footer">
       <div class={["site-footer-row", @class]}>
-        <a id="footer-rss" href={~p"/rss.xml"}>rss/</a>
-        <a
-          id="site-version"
-          href={"https://forge.coltco.net/austin/blog/releases/tag/v#{@version}"}
-          title="release notes"
-        >
-          v{@version}
-        </a>
+        <small id="site-copyright">
+          © {@year} Austin Colt.<span class="footer-rights"> All rights reserved.</span>
+        </small>
+        <span class="footer-links">
+          <a id="footer-rss" href={~p"/rss.xml"}>rss/</a>
+          <a
+            id="site-version"
+            href={"https://forge.coltco.net/austin/blog/releases/tag/v#{@version}"}
+            title="release notes"
+          >
+            v{@version}
+          </a>
+        </span>
       </div>
     </footer>
     """
