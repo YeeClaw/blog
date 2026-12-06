@@ -39,6 +39,8 @@ h1, h2, h3, h4 { font-family: var(--font-mono); color: var(--head); line-height:
 h1 { margin: 0 0 0.75rem; font-size: 2.125rem; letter-spacing: -0.02em; text-wrap: balance; }
 
 .meta { margin: 0 0 0.75rem; font: 0.8125rem var(--font-mono); color: var(--muted); }
+.meta .tag { margin-right: 0.5rem; }
+.meta .tag:last-child { margin-right: 0; }
 .rule { height: 0; margin: 0 0 2.5rem; border: 0; border-top: 2px dashed var(--blue); }
 
 /* The 404 page echoes the path asked for; a long one wraps on a phone. */

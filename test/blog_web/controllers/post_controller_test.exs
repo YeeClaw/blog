@@ -15,6 +15,20 @@ defmodule BlogWeb.PostControllerTest do
       %{post: post}
     end
 
+    test "links each tag to the filtered posts list", %{conn: conn, post: post} do
+      {:ok, post} = Posts.update_post(post, %{"tag_list" => "otp, elixir"})
+      doc = conn |> get(~p"/posts/#{post.slug}") |> html_response(200) |> LazyHTML.from_document()
+
+      assert doc |> LazyHTML.query("#post-tags a") |> LazyHTML.attribute("href") ==
+               ["/?tag=elixir", "/?tag=otp"]
+    end
+
+    test "shows no tag list on an untagged post", %{conn: conn, post: post} do
+      doc = conn |> get(~p"/posts/#{post.slug}") |> html_response(200) |> LazyHTML.from_document()
+
+      assert doc |> LazyHTML.query("#post-tags") |> Enum.empty?()
+    end
+
     test "renders the post", %{conn: conn, post: post} do
       doc = conn |> get(~p"/posts/#{post.slug}") |> html_response(200) |> LazyHTML.from_document()
 

@@ -4,6 +4,7 @@ defmodule Blog.Posts.Post do
 
   alias __MODULE__
   alias Blog.Discussions.Comment
+  alias Blog.Posts.Tag
 
   @type t :: %__MODULE__{
           id: integer() | nil,
@@ -11,6 +12,8 @@ defmodule Blog.Posts.Post do
           title: String.t() | nil,
           body: String.t() | nil,
           comments: list(Comment.t()) | Ecto.Association.NotLoaded.t(),
+          tags: list(Tag.t()) | Ecto.Association.NotLoaded.t(),
+          tag_list: String.t() | nil,
           published_at: DateTime.t() | nil,
           inserted_at: NaiveDateTime.t() | nil,
           updated_at: NaiveDateTime.t() | nil
@@ -21,6 +24,10 @@ defmodule Blog.Posts.Post do
     field :title, :string
     field :body, :string
     has_many :comments, Comment
+    many_to_many :tags, Tag, join_through: "posts_tags", on_replace: :delete
+    # The editor's comma-separated tags field. Blog.Posts turns it into
+    # :tags on save, and fills it from :tags when it loads a post to edit.
+    field :tag_list, :string, virtual: true
     field :published_at, :utc_datetime
 
     timestamps()
@@ -41,11 +48,34 @@ defmodule Blog.Posts.Post do
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(%Post{} = post, attrs) do
     post
-    |> cast(attrs, [:title, :body, :slug, :published_at])
+    |> cast(attrs, [:title, :body, :slug, :published_at, :tag_list])
     |> put_slug()
     |> validate_required([:title, :body, :slug])
+    |> validate_tag_list()
     |> validate_slug(post)
     |> unique_constraint(:slug)
+  end
+
+  # Free-form, so the only limits are on size: a few short tags per post.
+  defp validate_tag_list(changeset) do
+    validate_change(changeset, :tag_list, fn :tag_list, list ->
+      names = Tag.parse_list(list)
+      too_long = Enum.filter(names, &(String.length(&1) > Tag.max_length()))
+
+      cond do
+        length(names) > Tag.max_per_post() ->
+          [tag_list: "use at most #{Tag.max_per_post()} tags"]
+
+        too_long != [] ->
+          [
+            tag_list:
+              "keep each tag to #{Tag.max_length()} characters: #{Enum.join(too_long, ", ")}"
+          ]
+
+        true ->
+          []
+      end
+    end)
   end
 
   # Slugs are lowercase words joined by hyphens, as slugify/1 makes them.
