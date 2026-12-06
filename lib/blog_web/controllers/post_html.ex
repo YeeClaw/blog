@@ -5,7 +5,33 @@ defmodule BlogWeb.PostHTML do
   """
   use BlogWeb, :html
 
+  alias Blog.Markdown
+
   embed_templates "post_html/*"
+
+  @doc """
+  Everything the post page and its layout need, for `post` with its tags
+  loaded. The controller renders with these, and `BlogWeb.PageBudget`
+  renders the same page with them to measure it.
+  """
+  @spec page_assigns(Blog.Posts.Post.t()) :: keyword()
+  def page_assigns(post) do
+    canonical_url = url(~p"/posts/#{post.slug}")
+    description = excerpt(post.body)
+
+    [
+      post: post,
+      body_html: Markdown.to_html(post.body),
+      reading_minutes: reading_minutes(post.body),
+      art: Blog.Art.get(post.art),
+      page_title: post.title,
+      meta_description: description,
+      canonical_url: canonical_url,
+      og_type: "article",
+      nav: :posts,
+      json_ld: json_ld(post, canonical_url, description)
+    ]
+  end
 
   @words_per_minute 200
   @excerpt_length 155
@@ -57,4 +83,21 @@ defmodule BlogWeb.PostHTML do
   @spec display_date(DateTime.t() | nil) :: String.t()
   def display_date(nil), do: "draft"
   def display_date(%DateTime{} = at), do: at |> DateTime.to_date() |> Date.to_iso8601()
+
+  # schema.org BlogPosting: lets search engines read the headline and dates.
+  defp json_ld(post, canonical_url, description) do
+    %{
+      "@context" => "https://schema.org",
+      "@type" => "BlogPosting",
+      "headline" => post.title,
+      "description" => description,
+      "url" => canonical_url,
+      "mainEntityOfPage" => canonical_url,
+      "dateModified" => NaiveDateTime.to_iso8601(post.updated_at)
+    }
+    |> maybe_put("datePublished", post.published_at && DateTime.to_iso8601(post.published_at))
+  end
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 end

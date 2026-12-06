@@ -43,6 +43,14 @@ config :esbuild,
       ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
     cd: Path.expand("../assets", __DIR__),
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+  ],
+  # Ascii art for posts that have it (see assets/js/art.js). An ES module with
+  # code splitting, so each piece is its own small chunk under js/art/.
+  # Always minified, so the editor's page budget measures what readers get.
+  art: [
+    args:
+      ~w(js/art.js --bundle --format=esm --splitting --minify --target=es2022 --outdir=../priv/static/assets/js --chunk-names=art/[name]-[hash]),
+    cd: Path.expand("../assets", __DIR__)
   ]
 
 # Configure tailwind (the version is required)

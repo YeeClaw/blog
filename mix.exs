@@ -106,10 +106,11 @@ defmodule Blog.MixProject do
       "ecto.reset": ["ecto.drop", "ecto.setup"],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
-      "assets.build": ["compile", "tailwind blog", "esbuild blog"],
+      "assets.build": ["compile", "tailwind blog", "esbuild blog", "esbuild art"],
       "assets.deploy": [
         "tailwind blog --minify",
         "esbuild blog --minify",
+        "esbuild art",
         "phx.digest"
       ],
       precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]

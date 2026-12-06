@@ -15,6 +15,15 @@
 
     <div id="post-body" class="prose">{raw(@body_html)}</div>
 
+    <figure
+      :if={@art}
+      id="post-art"
+      class="art"
+      style={"--cols: #{@art.cols}; --rows: #{@art.rows}"}
+    >
+      <pre class="ascii" data-ascii-piece={@art.name} role="img" aria-label={@art.note}></pre>
+    </figure>
+
     <footer class="post-footer">
       <a id="discuss-link" class="button" href={~p"/posts/#{@post.slug}/discuss"}>
         -&gt; discuss this post
