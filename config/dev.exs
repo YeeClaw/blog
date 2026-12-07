@@ -23,6 +23,7 @@ config :blog, BlogWeb.Endpoint,
   secret_key_base: "I5uUbK8k8LJGE5G/5SJAkN+7Pwvruk2lAuKmjSGXKUVaQf4GdhI8/M4tZQG00wxw",
   watchers: [
     esbuild: {Esbuild, :install_and_run, [:blog, ~w(--sourcemap=inline --watch)]},
+    esbuild_art: {Esbuild, :install_and_run, [:art, ~w(--watch)]},
     tailwind: {Tailwind, :install_and_run, [:blog, ~w(--watch)]}
   ]
 

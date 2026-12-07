@@ -14,6 +14,7 @@ defmodule Blog.Posts.Post do
           comments: list(Comment.t()) | Ecto.Association.NotLoaded.t(),
           tags: list(Tag.t()) | Ecto.Association.NotLoaded.t(),
           tag_list: String.t() | nil,
+          art: String.t() | nil,
           published_at: DateTime.t() | nil,
           inserted_at: NaiveDateTime.t() | nil,
           updated_at: NaiveDateTime.t() | nil
@@ -29,6 +30,8 @@ defmodule Blog.Posts.Post do
     # :tags on save, and fills it from :tags when it loads a post to edit.
     field :tag_list, :string, virtual: true
     field :published_at, :utc_datetime
+    # An ascii.rest piece to play at the end of the post (see Blog.Art).
+    field :art, :string
 
     timestamps()
   end
@@ -48,10 +51,11 @@ defmodule Blog.Posts.Post do
   @spec changeset(t(), map()) :: Ecto.Changeset.t()
   def changeset(%Post{} = post, attrs) do
     post
-    |> cast(attrs, [:title, :body, :slug, :published_at, :tag_list])
+    |> cast(attrs, [:title, :body, :slug, :published_at, :tag_list, :art])
     |> put_slug()
     |> validate_required([:title, :body, :slug])
     |> validate_tag_list()
+    |> validate_inclusion(:art, Blog.Art.names(), message: "isn't a piece this blog has")
     |> validate_slug(post)
     |> unique_constraint(:slug)
   end

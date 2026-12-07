@@ -45,3 +45,21 @@ pre, textarea { tab-size: 4; }
 [class^="l-comment"] { color: var(--code-comment); font-style: italic; }
 [class^="l-function"], .l-module, [class^="l-type"] { color: var(--head); font-weight: 600; }
 .l-diff-minus { color: var(--error); }
+
+/* A post's ascii art (assets/js/art.js). The box is sized from the piece's
+   columns and rows before the script runs, so nothing moves when it starts.
+   The font shrinks to fit the column; 0.6em is a monospace glyph's width. */
+.art { container-type: inline-size; margin: 3rem 0 0; }
+.art pre.ascii {
+  height: calc(var(--rows) * 1.2em);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font-family: var(--font-mono);
+  font-size: min(0.875rem, calc(100cqi / (var(--cols) * 0.6)));
+  line-height: 1.2;
+  white-space: pre;
+}

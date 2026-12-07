@@ -111,6 +111,34 @@ defmodule BlogWeb.PostLive.EditorTest do
       assert has_element?(view, "#post-form p", "use at most 8 tags")
     end
 
+    test "shows the page budget, under budget for a short post", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+
+      assert has_element?(view, "#budget-first[data-over='false']")
+      assert has_element?(view, "#budget-total")
+    end
+
+    test "warns when the html goes over the first round trip", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+      # Random text barely compresses, so 30 KB of it stays over 14 KB gzipped.
+      body = 30_000 |> :crypto.strong_rand_bytes() |> Base.encode64()
+
+      view |> form("#post-form", post: %{body: body}) |> render_change()
+
+      assert has_element?(view, "#budget-first[data-over='true']")
+    end
+
+    test "picking art previews it and saves it", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+      refute has_element?(view, "#preview-art")
+
+      view |> form("#post-form", post: %{art: "donut"}) |> render_change()
+      assert has_element?(view, "#preview-art-donut[data-ascii-piece='donut']")
+
+      view |> form("#post-form", post: %{art: "donut"}) |> render_submit()
+      assert Posts.get_post!(post.id).art == "donut"
+    end
+
     test "saves changes to the database", %{conn: conn, post: post} do
       {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
 

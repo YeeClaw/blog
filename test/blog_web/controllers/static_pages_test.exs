@@ -1,7 +1,8 @@
 defmodule BlogWeb.StaticPagesTest do
   @moduledoc """
-  The static pages promise one-round-trip rendering: no JavaScript, no external
-  stylesheet, and a response that fits the ~14kb TCP initial window.
+  The static pages promise one-round-trip rendering: no external stylesheet,
+  and a response that fits the ~14kb TCP initial window. They load no
+  JavaScript, except a post with ascii art, which loads one deferred module.
   """
   use BlogWeb.ConnCase
 
@@ -44,7 +45,7 @@ defmodule BlogWeb.StaticPagesTest do
         %{html: html, doc: LazyHTML.from_document(html)}
       end
 
-      test "ships no JavaScript and no external stylesheet", %{doc: doc} do
+      test "ships no JavaScript without art, and no external stylesheet", %{doc: doc} do
         assert doc |> LazyHTML.query("script:not([type='application/ld+json'])") |> Enum.empty?()
         assert doc |> LazyHTML.query("link[rel='stylesheet']") |> Enum.empty?()
       end
@@ -56,6 +57,35 @@ defmodule BlogWeb.StaticPagesTest do
       test "fits in the first round trip", %{html: html} do
         assert byte_size(:zlib.gzip(html)) < @first_round_trip_bytes
       end
+    end
+  end
+
+  describe "a post with ascii art" do
+    setup %{conn: conn, post: post} do
+      {:ok, post} = Posts.update_post(post, %{"art" => "donut"})
+      html = conn |> get(~p"/posts/#{post.slug}") |> html_response(200)
+      %{html: html, doc: LazyHTML.from_document(html)}
+    end
+
+    test "loads only art.js, as a module", %{doc: doc} do
+      scripts = LazyHTML.query(doc, "script:not([type='application/ld+json'])")
+
+      assert LazyHTML.attribute(scripts, "type") == ["module"]
+      assert [src] = LazyHTML.attribute(scripts, "src")
+      assert src =~ ~r{^/assets/js/art(-[0-9a-f]+)?\.js}
+    end
+
+    test "reserves the piece's box and names it for screen readers", %{doc: doc} do
+      [style] = doc |> LazyHTML.query("#post-art") |> LazyHTML.attribute("style")
+      assert style =~ "--cols: 40" and style =~ "--rows: 22"
+
+      pre = LazyHTML.query(doc, "#post-art pre[data-ascii-piece='donut']")
+      assert [label] = LazyHTML.attribute(pre, "aria-label")
+      assert label =~ "torus"
+    end
+
+    test "still fits in the first round trip", %{html: html} do
+      assert byte_size(:zlib.gzip(html)) < @first_round_trip_bytes
     end
   end
 

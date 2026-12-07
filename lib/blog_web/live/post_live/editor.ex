@@ -3,6 +3,8 @@ defmodule BlogWeb.PostLive.Editor do
   alias Blog.Markdown
   alias Blog.Posts
   alias Blog.Posts.Post
+  alias Blog.Posts.Tag
+  alias BlogWeb.PageBudget
 
   # Autosave fires after this long without a change. Tests set it high and
   # trigger autosaves by hand (see handle_info/2).
@@ -10,21 +12,42 @@ defmodule BlogWeb.PostLive.Editor do
 
   def mount(%{"id" => id}, _session, socket) do
     post = Posts.get_post!(id)
+    changeset = Posts.change_post(post)
 
     {:ok,
-     socket |> assign(post: post, form: to_form(Posts.change_post(post))) |> reset_autosave()}
+     socket
+     |> assign(post: post, form: to_form(changeset))
+     |> assign_budget(changeset)
+     |> reset_autosave()}
   end
 
   def mount(%{}, _session, socket) do
-    post = %Post{}
+    post = %Post{tags: []}
+    changeset = Posts.change_post(post)
 
     {:ok,
-     socket |> assign(post: post, form: to_form(Posts.change_post(post))) |> reset_autosave()}
+     socket
+     |> assign(post: post, form: to_form(changeset))
+     |> assign_budget(changeset)
+     |> reset_autosave()}
   end
 
   # edit_seq counts changes; each autosave timer carries the count it was set
   # at, so only the timer from the latest change saves.
   defp reset_autosave(socket), do: assign(socket, edit_seq: 0, dirty?: false, saved_at: nil)
+
+  # The page as it would be published from the form right now: its size
+  # against the budgets, and the art the preview plays. Tags come from the
+  # form's tag list, since they only become records on save.
+  defp assign_budget(socket, changeset) do
+    post = Ecto.Changeset.apply_changes(changeset)
+    tags = post.tag_list |> Tag.parse_list() |> Enum.map(&%Tag{name: &1})
+
+    assign(socket,
+      art: Blog.Art.get(post.art),
+      budget: if(!Post.about?(post), do: PageBudget.measure(%{post | tags: tags}))
+    )
+  end
 
   def render(assigns) do
     ~H"""
@@ -128,7 +151,7 @@ defmodule BlogWeb.PostLive.Editor do
           </div>
         </div>
 
-        <div class="grid gap-x-5 sm:grid-cols-2">
+        <div class="grid gap-x-5 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <.input field={@form[:published_at]} type="datetime-local" label="publish at (UTC)" />
             <p class="-mt-3 mb-5 font-mono text-[0.8125rem] text-muted">
@@ -148,7 +171,25 @@ defmodule BlogWeb.PostLive.Editor do
               comma-separated. saved lowercase with hyphens: "Live View" is live-view.
             </p>
           </div>
+          <div :if={!Post.about?(@post)}>
+            <.input
+              field={@form[:art]}
+              type="select"
+              label="ascii art"
+              prompt="none"
+              options={Blog.Art.grouped_options()}
+            />
+            <p id="art-hint" class="-mt-3 mb-5 font-mono text-[0.8125rem] text-muted">
+              <%= if @art do %>
+                {@art.note}. plays at the end of the post.
+              <% else %>
+                an animated piece at the end of the post. none loads no script.
+              <% end %>
+            </p>
+          </div>
         </div>
+
+        <.page_budget :if={@budget} budget={@budget} art={@art} />
 
         <%!-- The preview sits beside the Markdown on wide screens and below it on
              narrow ones. Its h-0 + min-h-full lets the textarea set the row's
@@ -191,6 +232,25 @@ defmodule BlogWeb.PostLive.Editor do
               <% else %>
                 <p id="preview-empty" class="font-mono text-sm text-muted">nothing to preview yet.</p>
               <% end %>
+              <%!-- Keyed by piece, so picking another one mounts a fresh hook. --%>
+              <figure
+                :if={@art}
+                id="preview-art"
+                class="art"
+                style={"--cols: #{@art.cols}; --rows: #{@art.rows}"}
+              >
+                <pre
+                  id={"preview-art-#{@art.name}"}
+                  class="ascii"
+                  phx-hook=".AsciiArt"
+                  phx-update="ignore"
+                  data-ascii-piece={@art.name}
+                  data-ascii-manual
+                  data-module={~p"/assets/js/art.js"}
+                  role="img"
+                  aria-label={@art.note}
+                ></pre>
+              </figure>
             </div>
           </section>
         </div>
@@ -221,6 +281,23 @@ defmodule BlogWeb.PostLive.Editor do
         }
       </script>
 
+      <%!-- Plays the preview's piece with the same art.js the post page loads,
+           imported when needed so the editor's app.js doesn't carry the pieces. --%>
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".AsciiArt">
+        export default {
+          mounted() {
+            this.gone = false
+            import(this.el.dataset.module)
+              .then(({ play }) => play(this.el))
+              .then(stop => { if (this.gone) stop(); else this.stop = stop })
+          },
+          destroyed() {
+            this.gone = true
+            if (this.stop) this.stop()
+          }
+        }
+      </script>
+
       <div
         :if={@live_action == :edit and !Post.about?(@post)}
         class="mt-10 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-dashed border-rule pt-5 font-mono text-sm"
@@ -239,6 +316,98 @@ defmodule BlogWeb.PostLive.Editor do
     </Layouts.app>
     """
   end
+
+  attr :budget, :map, required: true
+  attr :art, :map, default: nil
+
+  defp page_budget(assigns) do
+    ~H"""
+    <section
+      id="page-budget"
+      aria-labelledby="budget-label"
+      class="mb-6 border-y border-dashed border-rule py-3 font-mono text-[0.8125rem]"
+    >
+      <h2 id="budget-label" class="m-0 mb-2 text-[0.8125rem] font-normal text-muted">
+        published size, gzipped
+      </h2>
+      <.budget_bar
+        id="budget-first"
+        label="first round trip"
+        used={@budget.html}
+        limit={@budget.first_round_trip}
+        note="the html: what paints before anything else loads"
+      />
+      <.budget_bar
+        id="budget-total"
+        label="two round trips"
+        used={@budget.total}
+        limit={@budget.two_round_trips}
+        note={
+          cond do
+            is_nil(@budget.total) -> "art size unknown: run mix esbuild art"
+            @art -> "html + art.js + #{@art.name} (#{kb(@budget.art)} KB)"
+            true -> "html only: no art, no script"
+          end
+        }
+      />
+    </section>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :label, :string, required: true
+  attr :used, :integer, default: nil
+  attr :limit, :integer, required: true
+  attr :note, :string, required: true
+
+  defp budget_bar(assigns) do
+    assigns =
+      assign(assigns,
+        over?: is_integer(assigns.used) and assigns.used > assigns.limit,
+        percent: min(100, round((assigns.used || 0) * 100 / assigns.limit))
+      )
+
+    ~H"""
+    <div id={@id} class="py-1" data-over={to_string(@over?)}>
+      <div class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[9rem_1fr_9rem]">
+        <span class="text-ink">{@label}</span>
+        <div
+          role="meter"
+          aria-label={@label}
+          aria-valuemin="0"
+          aria-valuemax={@limit}
+          aria-valuenow={@used || 0}
+          class="order-last col-span-2 h-2 bg-panel sm:order-none sm:col-span-1"
+        >
+          <div
+            class={[
+              "h-full transition-[width] duration-300 ease-out",
+              if(@over?, do: "bg-error", else: "bg-accent")
+            ]}
+            style={"width: #{@percent}%"}
+          >
+          </div>
+        </div>
+        <span class={[
+          "text-right tabular-nums",
+          if(@over?, do: "font-bold text-error", else: "text-ink")
+        ]}>
+          {if @used, do: kb(@used), else: "?"} / {kb(@limit)} KB
+        </span>
+      </div>
+      <p class={["m-0 mt-0.5 text-xs", if(@over?, do: "text-error", else: "text-muted")]}>
+        <%= if @over? do %>
+          over by {kb(@used - @limit)} KB. it still publishes; readers wait longer.
+        <% else %>
+          {@note}
+        <% end %>
+      </p>
+    </div>
+    """
+  end
+
+  # Kilobytes as the budgets count them: 1 KB = 1000 bytes.
+  defp kb(bytes), do: :erlang.float_to_binary(bytes / 1000, decimals: 1)
 
   defp title_class,
     do:
@@ -292,6 +461,7 @@ defmodule BlogWeb.PostLive.Editor do
 
     {:noreply,
      socket
+     |> assign_budget(changeset)
      |> assign(
        form: to_form(changeset, action: :validate),
        edit_seq: seq,
@@ -349,7 +519,9 @@ defmodule BlogWeb.PostLive.Editor do
       {:ok, post} ->
         changeset = Posts.change_post(post, params)
 
-        assign(socket,
+        socket
+        |> assign_budget(changeset)
+        |> assign(
           post: post,
           form: to_form(changeset),
           dirty?: changeset.changes != %{},
@@ -383,6 +555,7 @@ defmodule BlogWeb.PostLive.Editor do
       {:ok, post} ->
         socket
         |> put_flash(:info, "Successfully updated post")
+        |> assign_budget(Posts.change_post(post))
         |> assign(
           post: post,
           form: to_form(Posts.change_post(post)),
