@@ -2,25 +2,40 @@ defmodule BlogWeb.PostLive.Index do
   use BlogWeb, :live_view
 
   alias Blog.Posts
+  alias Blog.Posts.Tag
   alias BlogWeb.UserAuth
 
   def mount(_params, _session, socket) do
     # Drafts, and the links to write and edit, are only for admins.
     admin? = UserAuth.admin?(socket.assigns.current_user)
-    posts = Posts.list_posts(drafts?: admin?)
 
     {:ok,
-     socket
-     |> assign(
-       page_title: nil,
+     assign(socket,
        meta_description: "Posts on Elixir, Phoenix and building this blog.",
        # "/" and "/posts" serve this page; the canonical URL tells search engines which to index.
        canonical_url: url(~p"/"),
        query: "",
        admin?: admin?,
-       total_count: length(posts)
-     )
-     |> show_posts(posts)}
+       tags: Posts.list_tags(drafts?: admin?)
+     )}
+  end
+
+  # ?tag= filters the list. It's normalized like a saved tag, so a link
+  # typed as ?tag=Elixir still finds elixir. The search box keeps its text
+  # across tag changes.
+  def handle_params(params, _uri, socket) do
+    tag =
+      case Tag.normalize(Map.get(params, "tag", "")) do
+        "" -> nil
+        name -> name
+      end
+
+    total = length(Posts.list_posts(filters(socket, tag)))
+
+    {:noreply,
+     socket
+     |> assign(tag: tag, total_count: total, page_title: tag && "##{tag}")
+     |> show_posts(find_posts(socket.assigns.query, filters(socket, tag)))}
   end
 
   def render(assigns) do
@@ -66,8 +81,34 @@ defmodule BlogWeb.PostLive.Index do
         </div>
       </form>
 
+      <nav
+        :if={@tags != []}
+        id="tag-filter"
+        aria-label="tags"
+        class="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[0.8125rem]"
+      >
+        <.link
+          :for={{name, count} <- @tags}
+          id={"tag-filter-#{name}"}
+          patch={toggle_tag_path(@tag, name)}
+          aria-current={@tag == name && "true"}
+          class={[
+            "inline-flex min-h-9 items-center gap-1 underline-offset-4 transition-colors",
+            if(@tag == name,
+              do: "bg-accent px-1.5 font-bold text-on-accent no-underline",
+              else: "text-accent hover:text-ink"
+            )
+          ]}
+        >
+          #{name}<span class={if(@tag == name, do: "text-on-accent", else: "text-muted")}>{count}</span>
+        </.link>
+      </nav>
+
       <p id="post-count" aria-live="polite" class="mt-2.5 mb-7 font-mono text-[0.8125rem] text-muted">
-        {status_line(@query, @match_count, @total_count)}
+        {status_line(@query, @tag, @match_count, @total_count)}
+        <.link :if={@tag} id="clear-tag" patch={~p"/"} class="ml-2 text-accent">
+          × clear #{@tag}
+        </.link>
       </p>
 
       <%!-- Outside the stream container: content inside phx-update="stream" that isn't a
@@ -77,10 +118,13 @@ defmodule BlogWeb.PostLive.Index do
         id="posts-empty"
         class="border-t-2 border-dashed border-accent pt-4 font-mono text-[0.9375rem]"
       >
-        <%= if @query == "" do %>
-          no posts yet
-        <% else %>
-          no posts match "{@query}"
+        <%= cond do %>
+          <% @query != "" -> %>
+            no posts match "{@query}"
+          <% @tag -> %>
+            no posts tagged #{@tag}
+          <% true -> %>
+            no posts yet
         <% end %>
       </div>
 
@@ -101,6 +145,15 @@ defmodule BlogWeb.PostLive.Index do
                 >
                   {post.title}
                 </a>
+                <span :if={post.tags != []} class="flex flex-wrap gap-x-2.5 font-mono text-xs">
+                  <.link
+                    :for={tag <- post.tags}
+                    patch={~p"/?#{[tag: tag.name]}"}
+                    class="text-muted no-underline hover:text-accent"
+                  >
+                    #{tag.name}
+                  </.link>
+                </span>
                 <.link
                   :if={@admin?}
                   navigate={~p"/posts/#{post.id}/edit"}
@@ -121,13 +174,19 @@ defmodule BlogWeb.PostLive.Index do
 
   def handle_event("search", %{"q" => term}, socket) do
     term = String.trim(term)
-    drafts? = [drafts?: socket.assigns.admin?]
-
-    posts =
-      if term == "", do: Posts.list_posts(drafts?), else: Posts.search_posts(term, drafts?)
+    posts = find_posts(term, filters(socket, socket.assigns.tag))
 
     {:noreply, socket |> assign(query: term) |> show_posts(posts)}
   end
+
+  defp filters(socket, tag), do: [drafts?: socket.assigns.admin?, tag: tag]
+
+  defp find_posts("", filters), do: Posts.list_posts(filters)
+  defp find_posts(term, filters), do: Posts.search_posts(term, filters)
+
+  # A tag link turns its filter on, or off when it's already the one shown.
+  defp toggle_tag_path(name, name), do: ~p"/"
+  defp toggle_tag_path(_current, name), do: ~p"/?#{[tag: name]}"
 
   # Streams can't be counted or grouped, so the posts are grouped here and each
   # year becomes one stream item. Re-streaming with reset: true replaces them all.
@@ -173,8 +232,13 @@ defmodule BlogWeb.PostLive.Index do
     end
   end
 
-  defp status_line("", _matches, 1), do: "1 post"
-  defp status_line("", _matches, total), do: "#{total} posts"
-  defp status_line(_query, 1, _total), do: "1 match"
-  defp status_line(_query, matches, _total), do: "#{matches} matches"
+  defp status_line("", tag, _matches, total), do: count(total, "post") <> tagged(tag)
+  defp status_line(_query, tag, matches, _total), do: count(matches, "match") <> tagged(tag)
+
+  defp count(1, noun), do: "1 #{noun}"
+  defp count(n, "match"), do: "#{n} matches"
+  defp count(n, noun), do: "#{n} #{noun}s"
+
+  defp tagged(nil), do: ""
+  defp tagged(tag), do: " tagged ##{tag}"
 end

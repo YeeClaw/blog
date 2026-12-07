@@ -92,6 +92,25 @@ defmodule BlogWeb.PostLive.EditorTest do
       assert has_element?(view, "#view-post[href='/posts/original-title']")
     end
 
+    test "loads and saves tags", %{conn: conn, post: post} do
+      {:ok, _post} = Posts.update_post(post, %{"tag_list" => "otp"})
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+
+      assert has_element?(view, "#post_tag_list[value='otp']")
+
+      view |> form("#post-form", post: %{tag_list: "OTP, Live View"}) |> render_submit()
+
+      assert post.id |> Posts.get_post!() |> Map.fetch!(:tags) |> Enum.map(& &1.name) ==
+               ["live-view", "otp"]
+    end
+
+    test "shows a tag error and doesn't save", %{conn: conn, post: post} do
+      {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
+
+      view |> form("#post-form", post: %{tag_list: "a,b,c,d,e,f,g,h,i"}) |> render_change()
+      assert has_element?(view, "#post-form p", "use at most 8 tags")
+    end
+
     test "saves changes to the database", %{conn: conn, post: post} do
       {:ok, view, _html} = live(conn, ~p"/posts/#{post.id}/edit")
 

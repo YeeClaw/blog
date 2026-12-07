@@ -135,6 +135,19 @@ defmodule BlogWeb.PostLive.Editor do
               empty: a draft. a future time: scheduled, hidden until then.
             </p>
           </div>
+          <div :if={!Post.about?(@post)}>
+            <.input
+              field={@form[:tag_list]}
+              type="text"
+              label="tags"
+              placeholder="elixir, live view"
+              autocomplete="off"
+              phx-debounce="300"
+            />
+            <p id="tags-hint" class="-mt-3 mb-5 font-mono text-[0.8125rem] text-muted">
+              comma-separated. saved lowercase with hyphens: "Live View" is live-view.
+            </p>
+          </div>
         </div>
 
         <%!-- The preview sits beside the Markdown on wide screens and below it on

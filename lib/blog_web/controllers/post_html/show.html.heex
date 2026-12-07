@@ -6,6 +6,9 @@
       </time>
       <span :if={!@post.published_at}>draft</span>
       · {@reading_minutes} min
+      <span :if={@post.tags != []} id="post-tags">
+        · <a :for={tag <- @post.tags} href={~p"/?#{[tag: tag.name]}"} class="tag">#{tag.name}</a>
+      </span>
     </p>
     <h1 id="post-title">{@post.title}</h1>
     <hr class="rule" />
