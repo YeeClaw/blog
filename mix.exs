@@ -104,6 +104,9 @@ defmodule Blog.MixProject do
       setup: ["deps.get", "ecto.setup", "assets.setup", "assets.build"],
       "ecto.setup": ["ecto.create", "ecto.migrate", "run priv/repo/seeds.exs"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
+      # Demo content instead of the development fixtures. Point it at its own
+      # file: DATABASE_PATH=blog_demo.db mix demo.setup
+      "demo.setup": ["ecto.create", "ecto.migrate", "run priv/repo/demo_seeds.exs"],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
       "assets.build": ["compile", "tailwind blog", "esbuild blog", "esbuild art"],
