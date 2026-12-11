@@ -559,6 +559,42 @@ seeded =
 
 by_title = Map.new(seeded, &{&1.title, &1})
 
+# Placeholder text for /about, published so readers see it. Only a blank
+# about post is filled: written copy is never replaced.
+case Posts.get_about(drafts?: true) do
+  %Post{body: body} = about when body in [nil, ""] ->
+    {:ok, _} =
+      Posts.update_post(about, %{
+        body: ~S"""
+        Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod
+        tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim
+        veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea
+        commodo consequat.
+
+        ## Duis aute irure
+
+        Duis aute irure dolor in reprehenderit in voluptate velit esse cillum
+        dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non
+        proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+
+        - Curabitur pretium tincidunt lacus.
+        - Nulla gravida orci a odio.
+        - Nullam varius, turpis et commodo pharetra.
+
+        ## Sed ut perspiciatis
+
+        Sed ut perspiciatis unde omnis iste natus error sit voluptatem
+        accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab
+        illo inventore veritatis et quasi architecto beatae vitae dicta sunt
+        explicabo.
+        """,
+        published_at: at.(402, 19, 0)
+      })
+
+  _ ->
+    :ok
+end
+
 # Members, made the way an OpenID Connect sign-in makes them. A username that
 # already exists is reused.
 member = fn username, name, admin? ->

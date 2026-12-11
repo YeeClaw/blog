@@ -35,6 +35,21 @@ defmodule Blog.DemoSeedsTest do
     refute "A Table of Contents That Fits the Budget" in titles
   end
 
+  test "fills a blank about page with placeholder text and publishes it" do
+    seed()
+
+    about = Posts.get_about()
+    assert about.body =~ "Lorem ipsum"
+    assert about.published_at
+  end
+
+  test "leaves a written about page alone" do
+    {:ok, _} = Posts.update_post(Posts.get_about(drafts?: true), %{body: "Written by hand."})
+    seed()
+
+    assert Posts.get_about(drafts?: true).body == "Written by hand."
+  end
+
   test "comments are dated after their post and never in the future" do
     seed()
     now = NaiveDateTime.utc_now()
